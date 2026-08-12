@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+import { Modal } from './ui';
+
 const nav = [
     ['Dashboard', '⌘'],
     ['Appointments', '◷'],
@@ -21,6 +23,7 @@ export default function Layout({
     children
 }) {
     const [open, setOpen] = useState(false);
+    const [logoOpen, setLogoOpen] = useState(false);
 
     return (
         <div className="min-h-screen bg-[#f7f5f0] text-zinc-900">
@@ -29,7 +32,11 @@ export default function Layout({
                     open ? 'translate-x-0' : '-translate-x-full'
                 }`}
             >
-                <div className="mb-10 flex items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => setLogoOpen(true)}
+                    className="mb-10 flex w-full items-center gap-3 text-left"
+                >
                     <img
                         src="/nam-logo.png"
                         alt="NAM Salon Studio"
@@ -45,7 +52,20 @@ export default function Layout({
                             SALON STUDIO
                         </p>
                     </div>
-                </div>
+                </button>
+
+                {logoOpen && (
+                    <Modal
+                        title="NAM Salon Studio"
+                        onClose={() => setLogoOpen(false)}
+                    >
+                        <img
+                            src="/nam-logo.png"
+                            alt="NAM Salon Studio"
+                            className="mx-auto max-h-[60vh] w-auto rounded-2xl object-contain"
+                        />
+                    </Modal>
+                )}
 
                 <nav className="space-y-1">
                     {nav.map(([label, icon]) => (
