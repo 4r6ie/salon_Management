@@ -8,6 +8,7 @@ import {
     SearchBar,
     fmtDateTime
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 const statuses = [
     'ALL',
@@ -50,6 +51,7 @@ const transitions = {
 };
 
 function AppointmentForm({ onDone }) {
+    const { toast } = useToast();
     const [customers, setCustomers] = useState([]);
     const [services, setServices] = useState([]);
     const [staff, setStaff] = useState([]);
@@ -104,11 +106,13 @@ function AppointmentForm({ onDone }) {
                 customerNotes: data.customerNotes || undefined
             });
 
+            toast('Appointment booked', 'success');
             onDone();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to create appointment'
+                    'Unable to create appointment',
+                'error'
             );
         } finally {
             setBusy(false);
@@ -251,6 +255,7 @@ function AppointmentForm({ onDone }) {
 }
 
 function RescheduleForm({ apt, onDone }) {
+    const { toast } = useToast();
     const startDate = new Date(apt.starts_at);
 
     const pad = n => String(n).padStart(2, '0');
@@ -283,11 +288,13 @@ function RescheduleForm({ apt, onDone }) {
                 { startsAt: `${date}T${time}:00` }
             );
 
+            toast('Appointment rescheduled', 'success');
             onDone();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to reschedule'
+                    'Unable to reschedule',
+                'error'
             );
         } finally {
             setBusy(false);
@@ -340,6 +347,7 @@ function RescheduleForm({ apt, onDone }) {
 }
 
 export default function Appointments() {
+    const { toast } = useToast();
     const [rows, setRows] = useState([]);
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState('ALL');
@@ -385,11 +393,13 @@ export default function Appointments() {
                 cancellationReason
             });
 
+            toast(`Marked ${next}`, 'success');
             load();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to update appointment'
+                    'Unable to update appointment',
+                'error'
             );
         }
     };

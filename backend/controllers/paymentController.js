@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import db from '../config/db.js';
+import { audit } from '../services/audit.js';
+import { parsePagination, sendRows } from '../utils/pagination.js';
 
 const createSchema = z.object({
     saleId: z.coerce.number().int().positive(),
@@ -22,11 +24,31 @@ const updateSchema = z.object({
 });
 
 export async function list(req, res) {
-    const [rows] = await db.query(
-        'SELECT p.*,s.sale_number FROM payments p JOIN sales s ON s.id=p.sale_id ORDER BY p.created_at DESC'
+    const { enabled, page, limit, offset, search } = parsePagination(
+        req.query,
+        { limit: 25 }
     );
 
-    res.json(rows);
+    const base = 'FROM payments p JOIN sales s ON s.id=p.sale_id';
+    let where = '';
+    let params = [];
+
+    if (search) {
+        where = `WHERE s.sale_number LIKE ? OR p.reference_number LIKE ? OR p.payment_method LIKE ?`;
+        params = [`%${search}%`, `%${search}%`, `%${search}%`];
+    }
+
+    const [[{ total }]] = await db.query(
+        `SELECT COUNT(*) total ${base} ${where}`,
+        params
+    );
+
+    const [rows] = await db.query(
+        `SELECT p.*,s.sale_number ${base} ${where} ORDER BY p.created_at DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+        enabled ? [...params, limit, offset] : params
+    );
+
+    sendRows(res, rows, total, page, limit, enabled);
 }
 
 export async function create(req, res) {
@@ -78,6 +100,14 @@ export async function update(req, res) {
                 message: 'Payment not found'
             });
     }
+
+    await audit.log(
+        req.user.id,
+        'PAYMENT_STATUS',
+        'payments',
+        req.params.id,
+        `Status set to ${v.status}`
+    );
 
     res.json({ message: 'Payment updated' });
 }

@@ -7,8 +7,10 @@ import {
     PageHeader,
     SearchBar
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 function CustomerForm({ user, onDone }) {
+    const { toast } = useToast();
     const [data, setData] = useState(
         user
             ? {
@@ -69,11 +71,13 @@ function CustomerForm({ user, onDone }) {
                 });
             }
 
+            toast('Customer saved', 'success');
             onDone();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to save customer'
+                    'Unable to save customer',
+                'error'
             );
         } finally {
             setBusy(false);
@@ -220,6 +224,7 @@ function CustomerForm({ user, onDone }) {
 }
 
 export default function Customers() {
+    const { toast } = useToast();
     const [users, setUsers] = useState([]);
     const [customers, setCustomers] = useState([]);
     const [query, setQuery] = useState('');
@@ -271,11 +276,18 @@ export default function Customers() {
             await api.patch(`/users/${r.id}`, {
                 isActive: !r.is_active
             });
+            toast(
+                r.is_active
+                    ? 'Customer deactivated'
+                    : 'Customer activated',
+                'success'
+            );
             load();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to update customer'
+                    'Unable to update customer',
+                'error'
             );
         }
     };

@@ -7,6 +7,7 @@ import {
     PageHeader,
     SearchBar
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 const empty = {
     firstName: '',
@@ -16,10 +17,12 @@ const empty = {
     phone: '',
     employeeCode: '',
     jobTitle: '',
+    role: 'STAFF',
     isBookable: true
 };
 
 function StaffForm({ user, onDone }) {
+    const { toast } = useToast();
     const [data, setData] = useState(
         user
             ? {
@@ -29,6 +32,7 @@ function StaffForm({ user, onDone }) {
                   phone: user.phone || '',
                   employeeCode: user.profile?.employee_code || '',
                   jobTitle: user.profile?.job_title || '',
+                  role: user.role === 'MANAGER' ? 'MANAGER' : 'STAFF',
                   isBookable: user.profile?.is_bookable !== false
               }
             : empty
@@ -50,14 +54,17 @@ function StaffForm({ user, onDone }) {
 
             if (!user) {
                 payload.password = data.password;
-                payload.role = 'STAFF';
+                payload.role = data.role;
                 payload.employeeCode = data.employeeCode || undefined;
                 payload.jobTitle = data.jobTitle || undefined;
                 payload.isBookable = data.isBookable;
 
                 await api.post('/users', payload);
             } else {
-                await api.patch(`/users/${user.id}`, payload);
+                await api.patch(`/users/${user.id}`, {
+                    ...payload,
+                    role: data.role
+                });
                 await api.patch(`/staff/${user.profile?.id}`, {
                     employee_code: data.employeeCode || null,
                     job_title: data.jobTitle || null,
@@ -65,9 +72,13 @@ function StaffForm({ user, onDone }) {
                 });
             }
 
+            toast('Staff saved', 'success');
             onDone();
         } catch (e) {
-            alert(e.response?.data?.message || 'Unable to save staff');
+            toast(
+                e.response?.data?.message || 'Unable to save staff',
+                'error'
+            );
         } finally {
             setBusy(false);
         }
@@ -148,6 +159,18 @@ function StaffForm({ user, onDone }) {
                 </Field>
             )}
 
+            <Field label="Role">
+                <select
+                    value={data.role}
+                    onChange={e =>
+                        setData({ ...data, role: e.target.value })
+                    }
+                >
+                    <option value="STAFF">Staff</option>
+                    <option value="MANAGER">Manager</option>
+                </select>
+            </Field>
+
             <Field label="Accept bookings">
                 <select
                     value={data.isBookable}
@@ -180,6 +203,7 @@ function StaffForm({ user, onDone }) {
 }
 
 function ServicesForm({ staffId, onDone }) {
+    const { toast } = useToast();
     const [all, setAll] = useState([]);
     const [mine, setMine] = useState([]);
     const [busy, setBusy] = useState(false);
@@ -222,9 +246,14 @@ function ServicesForm({ staffId, onDone }) {
                 }
             }
 
+            toast('Services updated', 'success');
             onDone();
         } catch (e) {
-            alert(e.response?.data?.message || 'Unable to update services');
+            toast(
+                e.response?.data?.message ||
+                    'Unable to update services',
+                'error'
+            );
         } finally {
             setBusy(false);
         }
@@ -281,6 +310,7 @@ function ServicesForm({ staffId, onDone }) {
 }
 
 export default function Staff() {
+    const { toast } = useToast();
     const [users, setUsers] = useState([]);
     const [staff, setStaff] = useState([]);
     const [query, setQuery] = useState('');
@@ -291,7 +321,9 @@ export default function Staff() {
         api.get('/users')
             .then(r =>
                 setUsers(
-                    r.data.filter(u => u.role === 'STAFF')
+                    r.data.filter(
+                        u => u.role === 'STAFF' || u.role === 'MANAGER'
+                    )
                 )
             )
             .catch(() => setUsers([]));
@@ -329,9 +361,19 @@ export default function Staff() {
             await api.patch(`/users/${r.id}`, {
                 isActive: !r.is_active
             });
+            toast(
+                r.is_active
+                    ? 'Staff deactivated'
+                    : 'Staff activated',
+                'success'
+            );
             load();
         } catch (e) {
-            alert(e.response?.data?.message || 'Unable to update staff');
+            toast(
+                e.response?.data?.message ||
+                    'Unable to update staff',
+                'error'
+            );
         }
     };
 

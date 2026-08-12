@@ -15,7 +15,7 @@ export default function Login({ onLogin, onRegister, successMessage = '', initia
         setSubmitting(true);
         try {
             const { data } = await api.post('/auth/login', { email, password });
-            if (!['ADMIN', 'STAFF'].includes(data.user.role)) throw Error('Administrator access required');
+            if (!['ADMIN', 'STAFF', 'MANAGER'].includes(data.user.role)) throw Error('Administrator access required');
             onLogin(data);
         } catch (requestError) {
             setError(requestError.response?.data?.message || requestError.message);

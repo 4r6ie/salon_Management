@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
+import { useToast } from '../components/Toast';
 
 const map = {
     Customers: 'customers',
@@ -45,6 +46,7 @@ const show = v =>
             : String(v).replace('T', ' ').slice(0, 42);
 
 function Modal({ page, row, onClose, onSaved }) {
+    const { toast } = useToast();
     const [data, setData] = useState(
         row ||
             Object.fromEntries(
@@ -89,11 +91,13 @@ function Modal({ page, row, onClose, onSaved }) {
                 );
             }
 
+            toast('Record saved', 'success');
             onSaved();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to save this record'
+                    'Unable to save this record',
+                'error'
             );
         } finally {
             setBusy(false);

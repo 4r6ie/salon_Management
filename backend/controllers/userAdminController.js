@@ -1,13 +1,15 @@
 import bcrypt from 'bcrypt';
 import { z } from 'zod';
 import db from '../config/db.js';
+import { audit } from '../services/audit.js';
+import { parsePagination, sendRows } from '../utils/pagination.js';
 
 const createSchema = z.object({
     firstName: z.string().min(1).max(100),
     lastName: z.string().min(1).max(100),
     email: z.string().email(),
     password: z.string().min(8),
-    role: z.enum(['ADMIN', 'STAFF', 'CUSTOMER']).default('CUSTOMER'),
+    role: z.enum(['ADMIN', 'STAFF', 'CUSTOMER', 'MANAGER']).default('CUSTOMER'),
     phone: z.string().max(30).nullable().optional(),
     employeeCode: z.string().max(50).optional(),
     jobTitle: z.string().max(100).optional(),
@@ -28,23 +30,41 @@ const updateSchema = z.object({
     email: z.string().email().optional(),
     phone: z.string().max(30).nullable().optional(),
     isActive: z.boolean().optional(),
-    role: z.enum(['ADMIN', 'STAFF', 'CUSTOMER']).optional()
+    role: z.enum(['ADMIN', 'STAFF', 'CUSTOMER', 'MANAGER']).optional()
 });
 
 const userColumns =
     'id, first_name, last_name, email, role, phone, is_active, last_login_at, created_at';
 
 export async function list(req, res) {
-    const [rows] = await db.query(
-        `SELECT u.${userColumns.replace(/,/g, ',u.')},
-         c.id customer_id, s.id staff_id
-         FROM users u
-         LEFT JOIN customers c ON c.user_id=u.id
-         LEFT JOIN staff s ON s.user_id=u.id
-         ORDER BY u.created_at DESC`
+    const { enabled, page, limit, offset, search } = parsePagination(
+        req.query,
+        { limit: 25 }
     );
 
-    res.json(rows);
+    const base = `FROM users u
+         LEFT JOIN customers c ON c.user_id=u.id
+         LEFT JOIN staff s ON s.user_id=u.id`;
+
+    let where = '';
+    let params = [];
+
+    if (search) {
+        where = `WHERE u.first_name LIKE ? OR u.last_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR s.employee_code LIKE ?`;
+        params = [`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`];
+    }
+
+    const [[{ total }]] = await db.query(
+        `SELECT COUNT(*) total ${base} ${where}`,
+        params
+    );
+
+    const [rows] = await db.query(
+        `SELECT u.${userColumns.replace(/,/g, ',u.')}, c.id customer_id, s.id staff_id ${base} ${where} ORDER BY u.created_at DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+        enabled ? [...params, limit, offset] : params
+    );
+
+    sendRows(res, rows, total, page, limit, enabled);
 }
 
 export async function create(req, res) {
@@ -71,7 +91,7 @@ export async function create(req, res) {
 
         const userId = r.insertId;
 
-        if (v.role === 'STAFF') {
+        if (v.role === 'STAFF' || v.role === 'MANAGER') {
             await conn.query(
                 'INSERT INTO staff (user_id,employee_code,job_title,hire_date,is_bookable) VALUES (?,?,?,CURDATE(),?)',
                 [
@@ -174,7 +194,7 @@ export async function update(req, res) {
                 });
         }
 
-        if (v.role === 'STAFF') {
+        if (v.role === 'STAFF' || v.role === 'MANAGER') {
             const [[staff]] = await conn.query(
                 'SELECT id FROM staff WHERE user_id=?',
                 [req.params.id]
@@ -207,6 +227,14 @@ export async function update(req, res) {
         }
 
         await conn.commit();
+
+        await audit.log(
+            req.user.id,
+            'USER_UPDATE',
+            'users',
+            req.params.id,
+            JSON.stringify(v)
+        );
 
         const [[user]] = await db.query(
             `SELECT ${userColumns} FROM users WHERE id=?`,

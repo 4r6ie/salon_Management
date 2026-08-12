@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Layout from './components/Layout';
+import { ToastProvider } from './components/Toast';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
@@ -21,6 +22,17 @@ export default function App() {
     const [loginEmail, setLoginEmail] = useState('admin@salon.local');
     const [registrationMessage, setRegistrationMessage] = useState('');
 
+    useEffect(() => {
+        const onExpired = () => {
+            setAuth(null);
+            setPage('Dashboard');
+        };
+
+        window.addEventListener('auth:expired', onExpired);
+        return () =>
+            window.removeEventListener('auth:expired', onExpired);
+    }, []);
+
     if (!auth) {
         if (authPage === 'register') return <Register onBackToLogin={(email, message) => { setLoginEmail(email || 'admin@salon.local'); setRegistrationMessage(message || ''); setAuthPage('login'); }} />;
         return (
@@ -33,6 +45,7 @@ export default function App() {
     }
 
     return (
+        <ToastProvider>
         <Layout
             page={page}
             setPage={setPage}
@@ -63,5 +76,6 @@ export default function App() {
                 <Resource page={page} />
             )}
         </Layout>
+        </ToastProvider>
     );
 }

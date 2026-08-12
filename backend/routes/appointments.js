@@ -13,7 +13,7 @@ r.get('/:id', ah(c.getOne));
 
 r.post(
     '/',
-    authorize('CUSTOMER', 'ADMIN', 'STAFF'),
+    authorize('CUSTOMER', 'ADMIN', 'STAFF', 'MANAGER'),
     ah(c.create)
 );
 

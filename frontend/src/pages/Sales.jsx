@@ -9,6 +9,7 @@ import {
     fmtDateTime,
     money
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 let k = 0;
 
@@ -21,6 +22,7 @@ const emptyItem = () => ({
 });
 
 function SaleForm({ onDone }) {
+    const { toast } = useToast();
     const [customers, setCustomers] = useState([]);
     const [staff, setStaff] = useState([]);
     const [services, setServices] = useState([]);
@@ -101,10 +103,12 @@ function SaleForm({ onDone }) {
                 items
             });
 
+            toast('Sale completed', 'success');
             onDone();
         } catch (e) {
-            alert(
-                e.response?.data?.message || 'Unable to create sale'
+            toast(
+                e.response?.data?.message || 'Unable to create sale',
+                'error'
             );
         } finally {
             setBusy(false);
@@ -489,6 +493,7 @@ function SaleView({ sale, onClose }) {
 }
 
 export default function Sales() {
+    const { toast } = useToast();
     const [rows, setRows] = useState([]);
     const [query, setQuery] = useState('');
     const [modal, setModal] = useState(null);
@@ -527,10 +532,17 @@ export default function Sales() {
 
         try {
             await api.post(`/sales/${sale.id}/${kind}`);
+            toast(
+                kind === 'void'
+                    ? 'Sale voided and stock reversed'
+                    : 'Sale refunded',
+                'success'
+            );
             load();
         } catch (e) {
-            alert(
-                e.response?.data?.message || 'Unable to update sale'
+            toast(
+                e.response?.data?.message || 'Unable to update sale',
+                'error'
             );
         }
     };

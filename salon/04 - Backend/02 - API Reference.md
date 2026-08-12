@@ -67,7 +67,7 @@ Token is simply discarded client-side.
   "role": "CUSTOMER", "dateOfBirth": "1995-01-01", "gender": "FEMALE", "address": "QC" }
 // response 201 → the created user row (id, first_name, ...)
 ```
-- Transactionally inserts `users` + the matching `staff` / `customers` profile row (role CUSTOMER or STAFF only).
+- Transactionally inserts `users` + the matching `staff` / `customers` profile row (roles: CUSTOMER, STAFF, or MANAGER — MANAGER gets a `staff` row like STAFF).
 - `employeeCode` defaults to `STF-<userId>`; `jobTitle` defaults to `Staff`; `isBookable` defaults true.
 - Duplicate email → 409. Weak password → 422. `role` optional (defaults CUSTOMER).
 

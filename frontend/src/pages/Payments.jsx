@@ -9,6 +9,7 @@ import {
     fmtDateTime,
     money
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 const statuses = ['ALL', 'PENDING', 'PAID', 'FAILED', 'REFUNDED', 'VOIDED'];
 
@@ -20,6 +21,7 @@ const nextStatus = [
 ];
 
 function PaymentForm({ onDone }) {
+    const { toast } = useToast();
     const [sales, setSales] = useState([]);
     const [data, setData] = useState({
         saleId: '',
@@ -51,11 +53,13 @@ function PaymentForm({ onDone }) {
                     data.referenceNumber || null
             });
 
+            toast('Payment recorded', 'success');
             onDone();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to record payment'
+                    'Unable to record payment',
+                'error'
             );
         } finally {
             setBusy(false);
@@ -151,6 +155,7 @@ function PaymentForm({ onDone }) {
 }
 
 export default function Payments() {
+    const { toast } = useToast();
     const [rows, setRows] = useState([]);
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState('ALL');
@@ -185,11 +190,13 @@ export default function Payments() {
                 status: next
             });
 
+            toast(`Payment marked ${next}`, 'success');
             load();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to update payment'
+                    'Unable to update payment',
+                'error'
             );
         }
     };

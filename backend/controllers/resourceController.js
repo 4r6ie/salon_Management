@@ -3,6 +3,7 @@ const resources = {
         table: 'customers c JOIN users u ON u.id=c.user_id',
         select: 'c.id,c.user_id,u.first_name,u.last_name,u.email,u.phone,c.date_of_birth,c.gender,c.address,c.notes,c.created_at',
         id: 'c.id',
+        search: ['u.first_name', 'u.last_name', 'u.email', 'u.phone'],
         fields: [
             'date_of_birth',
             'gender',
@@ -15,6 +16,7 @@ const resources = {
         table: 'staff s JOIN users u ON u.id=s.user_id',
         select: 's.id,s.user_id,u.first_name,u.last_name,u.email,u.phone,s.employee_code,s.job_title,s.bio,s.hire_date,s.commission_rate,s.is_bookable',
         id: 's.id',
+        search: ['u.first_name', 'u.last_name', 'u.email', 's.employee_code', 's.job_title'],
         fields: [
             'employee_code',
             'job_title',
@@ -29,6 +31,7 @@ const resources = {
         table: 'services',
         select: '*',
         id: 'id',
+        search: ['name', 'description', 'category'],
         fields: [
             'name',
             'description',
@@ -43,6 +46,7 @@ const resources = {
         table: 'products',
         select: '*',
         id: 'id',
+        search: ['name', 'sku', 'description', 'category'],
         fields: [
             'sku',
             'name',
@@ -56,6 +60,8 @@ const resources = {
         ]
     }
 };
+
+import { parsePagination } from '../utils/pagination.js';
 
 /**
  * Generic CRUD service.
@@ -78,14 +84,32 @@ export class ResourceService {
         return config;
     }
 
-    async list(name) {
+    async list(name, { enabled = false, page = 1, limit = 25, offset = 0, search = '' } = {}) {
         const config = this.config(name);
 
-        const [rows] = await this.db.query(
-            `SELECT ${config.select} FROM ${config.table} ORDER BY 1 DESC`
+        let where = '';
+        let params = [];
+
+        if (search && config.search?.length) {
+            where = `WHERE ${config.search
+                .map(col => `${col} LIKE ?`)
+                .join(' OR ')}`;
+            params = config.search.map(() => `%${search}%`);
+        }
+
+        const base = `FROM ${config.table}`;
+
+        const [[{ total }]] = await this.db.query(
+            `SELECT COUNT(*) total ${base} ${where}`,
+            params
         );
 
-        return rows;
+        const [rows] = await this.db.query(
+            `SELECT ${config.select} ${base} ${where} ORDER BY 1 DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+            enabled ? [...params, limit, offset] : params
+        );
+
+        return { rows, total, page, limit, enabled };
     }
 
     async find(name, id) {
@@ -182,10 +206,23 @@ export class ResourceController {
         this.resources = resourceService;
     }
 
-    list = name => async (req, res) =>
-        res.json(
-            await this.resources.list(name)
-        );
+    list = name => async (req, res) => {
+        const p = parsePagination(req.query, { limit: 25 });
+
+        const result = await this.resources.list(name, p);
+
+        if (!result.enabled) {
+            return res.json(result.rows);
+        }
+
+        res.json({
+            rows: result.rows,
+            total: result.total,
+            page: result.page,
+            limit: result.limit,
+            totalPages: Math.ceil(result.total / result.limit)
+        });
+    };
 
     get = name => async (req, res) => {
         const row =

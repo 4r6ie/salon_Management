@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import db from '../config/db.js';
 import { resolveCustomerId } from '../services/users.js';
+import { audit } from '../services/audit.js';
+import { parsePagination, sendRows } from '../utils/pagination.js';
 
 const schema = z.object({
     customerId: z
@@ -64,11 +66,35 @@ const schema = z.object({
 });
 
 export async function list(req, res) {
-    const [rows] = await db.query(
-        "SELECT s.*, CONCAT(u.first_name,' ',u.last_name) created_by FROM sales s JOIN users u ON u.id=s.created_by_user_id ORDER BY s.created_at DESC"
+    const { enabled, page, limit, offset, search } = parsePagination(
+        req.query,
+        { limit: 25 }
     );
 
-    res.json(rows);
+    const base = `FROM sales s
+         JOIN users u ON u.id=s.created_by_user_id
+         LEFT JOIN customers c ON c.id=s.customer_id
+         LEFT JOIN users cu ON cu.id=c.user_id`;
+
+    let where = '';
+    let params = [];
+
+    if (search) {
+        where = `WHERE s.sale_number LIKE ? OR CONCAT(u.first_name,' ',u.last_name) LIKE ? OR CONCAT(cu.first_name,' ',cu.last_name) LIKE ?`;
+        params = [`%${search}%`, `%${search}%`, `%${search}%`];
+    }
+
+    const [[{ total }]] = await db.query(
+        `SELECT COUNT(*) total ${base} ${where}`,
+        params
+    );
+
+    const [rows] = await db.query(
+        `SELECT s.*, CONCAT(u.first_name,' ',u.last_name) created_by, CONCAT(cu.first_name,' ',cu.last_name) customer_name ${base} ${where} ORDER BY s.created_at DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+        enabled ? [...params, limit, offset] : params
+    );
+
+    sendRows(res, rows, total, page, limit, enabled);
 }
 
 export async function getOne(req, res) {
@@ -169,6 +195,14 @@ export async function voidSale(req, res) {
 
         await conn.commit();
 
+        await audit.log(
+            req.user.id,
+            'SALE_VOID',
+            'sales',
+            req.params.id,
+            `Voided ${sale.sale_number}`
+        );
+
         res.json({
             message: 'Sale voided and stock reversed'
         });
@@ -220,6 +254,14 @@ export async function refundSale(req, res) {
         );
 
         await conn.commit();
+
+        await audit.log(
+            req.user.id,
+            'SALE_REFUND',
+            'sales',
+            req.params.id,
+            `Refunded ${sale.sale_number}`
+        );
 
         res.json({ message: 'Sale refunded' });
     } catch (e) {

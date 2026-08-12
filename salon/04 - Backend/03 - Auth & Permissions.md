@@ -25,7 +25,8 @@ export const authorize = (...roles) => (req, res, next) =>
 | Role | Capabilities today |
 | ---- | ------------------ |
 | ADMIN | Everything: all CRUD, sales, inventory, reports |
-| STAFF | Same as ADMIN for most routes (customers/products/sales/inventory/payments/reports/appointments) — **but NOT** the admin-write routes (create/update/delete resources) |
+| MANAGER | STAFF-level access plus web dashboard login; same admin-write routes as STAFF (staff-like user, stored in `staff` table) |
+| STAFF | Customers/products/sales/inventory/payments/reports/appointments, web dashboard login — but **NOT** the admin-write routes (create/update/delete resources) |
 | CUSTOMER | Own profile (`/auth/me`), own appointments (list/create/status), public catalog |
 
 ## Route → access matrix
@@ -33,19 +34,19 @@ export const authorize = (...roles) => (req, res, next) =>
 | Router | GET list/detail | POST | PATCH | DELETE |
 | ------ | --------------- | ---- | ----- | ------ |
 | services, staff | public | ADMIN | ADMIN | ADMIN |
-| customers, products | ADMIN/STAFF | ADMIN | ADMIN | ADMIN |
+| customers, products | ADMIN/STAFF/MANAGER | ADMIN | ADMIN | ADMIN |
 | appointments | any auth | any auth | any auth (`/:id/status`) | — |
-| sales | ADMIN/STAFF | ADMIN/STAFF | — | — |
-| inventory | ADMIN/STAFF | — (`/adjust` ADMIN/STAFF) | — | — |
-| payments | ADMIN/STAFF | — | — | — |
-| reports | ADMIN/STAFF | — | — | — |
+| sales | ADMIN/STAFF/MANAGER | ADMIN/STAFF/MANAGER | — | — |
+| inventory | ADMIN/STAFF/MANAGER | — (`/adjust` ADMIN/STAFF/MANAGER) | — | — |
+| payments | ADMIN/STAFF/MANAGER | — | — | — |
+| reports | ADMIN/STAFF/MANAGER | — | — | — |
 | auth | public (register/login) | — | me: any auth | — |
 
 ## ⚠️ Known permission problems
 
 1. ~~**Customers can set their own appointment to any status**~~ ✅ **FIXED (Phase 0).** `updateStatus` now returns 403 for any non-`CANCELLED` status from a CUSTOMER.
    - Location: `backend/controllers/appointmentController.js` `updateStatus`.
-2. **STAFF cannot log into the web dashboard** — `frontend/src/pages/Login.jsx:16` rejects any role ≠ ADMIN, even though the backend authorizes STAFF.
+2. ~~**STAFF cannot log into the web dashboard**~~ ✅ **FIXED (Phase 1).** `Login.jsx` allows ADMIN/STAFF/MANAGER.
 3. JWT carries no expiry check on the client; if expired, API returns 401 and the web app just shows the error (no auto-redirect to login).
 4. **No rate limiting** on `/auth/login` → brute-force risk (nice-to-have: `express-rate-limit`).
 

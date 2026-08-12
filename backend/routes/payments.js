@@ -5,7 +5,7 @@ import * as c from '../controllers/paymentController.js';
 
 const r = Router();
 
-r.use(authenticate, authorize('ADMIN', 'STAFF'));
+r.use(authenticate, authorize('ADMIN', 'STAFF', 'MANAGER'));
 
 r.get('/', ah(c.list));
 r.post('/', ah(c.create));

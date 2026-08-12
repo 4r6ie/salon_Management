@@ -4,6 +4,10 @@ import {
     customerForUser,
     resolveCustomerId
 } from '../services/users.js';
+import { settings } from '../services/settings.js';
+import { notifications } from '../services/notifications.js';
+import { audit } from '../services/audit.js';
+import { parsePagination, sendRows } from '../utils/pagination.js';
 
 const schema = z.object({
     customerId: z.coerce.number().int().positive().optional(),
@@ -22,7 +26,19 @@ function toLocalDateTime(d) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-const query = `SELECT a.*, CONCAT(cu.first_name,' ',cu.last_name) customer_name, CONCAT(su.first_name,' ',su.last_name) staff_name, sv.name service_name FROM appointments a JOIN customers c ON c.id=a.customer_id JOIN users cu ON cu.id=c.user_id JOIN staff s ON s.id=a.staff_id JOIN users su ON su.id=s.user_id JOIN services sv ON sv.id=a.service_id`;
+function toLocalDate(d) {
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const joins = `FROM appointments a
+     JOIN customers c ON c.id=a.customer_id
+     JOIN users cu ON cu.id=c.user_id
+     JOIN staff s ON s.id=a.staff_id
+     JOIN users su ON su.id=s.user_id
+     JOIN services sv ON sv.id=a.service_id`;
+
+const query = `SELECT a.*, CONCAT(cu.first_name,' ',cu.last_name) customer_name, CONCAT(su.first_name,' ',su.last_name) staff_name, sv.name service_name ${joins}`;
 
 const TRANSITIONS = {
     PENDING: ['CONFIRMED', 'CANCELLED'],
@@ -33,34 +49,105 @@ const TRANSITIONS = {
     NO_SHOW: []
 };
 
-/** True if the given local start/end fall within business hours 09:00-18:00. */
-function isWithinBusinessHours(start, end) {
-    const startMin =
-        start.getHours() * 60 + start.getMinutes();
-    const endMin =
-        end.getHours() * 60 + end.getMinutes();
+const toMinutes = hm => {
+    const [h, m] = String(hm).split(':').map(Number);
+    return h * 60 + (m || 0);
+};
 
-    return startMin >= 540 && endMin <= 1080;
+/** Load the salon's open/close time, slot length, and closed days/dates. */
+async function businessRules() {
+    const [businessHours, closedDates] = await Promise.all([
+        settings.businessHours(),
+        settings.closedDates()
+    ]);
+
+    return {
+        openMinutes: toMinutes(businessHours.open || '09:00'),
+        closeMinutes: toMinutes(businessHours.close || '18:00'),
+        slotMinutes: Number(businessHours.slotMinutes || 30),
+        closedWeekdays: new Set(
+            (businessHours.closedWeekdays || []).map(Number)
+        ),
+        closedDates: new Set(closedDates || [])
+    };
+}
+
+/** True if the salon is closed on the given local date string. */
+function isClosedOn(dateString, rules) {
+    const d = new Date(dateString + 'T00:00:00');
+
+    return (
+        rules.closedDates.has(dateString) ||
+        rules.closedWeekdays.has(d.getDay())
+    );
+}
+
+/** True if the given local start/end fall within the configured hours. */
+function isWithinBusinessHours(start, end, rules) {
+    const startMin = start.getHours() * 60 + start.getMinutes();
+    const endMin = end.getHours() * 60 + end.getMinutes();
+
+    return (
+        startMin >= rules.openMinutes && endMin <= rules.closeMinutes
+    );
+}
+
+/** Does the staff have approved leave covering the given local date? */
+async function staffOnLeave(staffId, dateString) {
+    const [[row]] = await db.query(
+        'SELECT 1 ok FROM staff_leaves WHERE staff_id=? AND start_date<=? AND end_date>=?',
+        [staffId, dateString, dateString]
+    );
+
+    return Boolean(row);
 }
 
 export async function list(req, res) {
-    let sql = query;
-    let p = [];
+    const { enabled, page, limit, offset, search } = parsePagination(
+        req.query,
+        { limit: 25 }
+    );
+
+    const conditions = [];
+    const params = [];
 
     if (req.user.role === 'CUSTOMER') {
         const c = await customerForUser(req.user.id);
 
-        if (!c) return res.json([]);
+        if (!c) {
+            return enabled
+                ? res.json({ rows: [], total: 0, page, limit, totalPages: 0 })
+                : res.json([]);
+        }
 
-        sql += ' WHERE a.customer_id=?';
-        p = [c.id];
+        conditions.push('a.customer_id=?');
+        params.push(c.id);
     }
 
-    sql += ' ORDER BY a.starts_at DESC';
+    if (search) {
+        conditions.push(
+            `(a.appointment_number LIKE ? OR cu.first_name LIKE ? OR cu.last_name LIKE ? OR su.first_name LIKE ? OR su.last_name LIKE ? OR sv.name LIKE ?)`
+        );
 
-    const [rows] = await db.query(sql, p);
+        const like = `%${search}%`;
+        params.push(like, like, like, like, like, like);
+    }
 
-    res.json(rows);
+    const where = conditions.length
+        ? 'WHERE ' + conditions.join(' AND ')
+        : '';
+
+    const [[{ total }]] = await db.query(
+        `SELECT COUNT(*) total ${joins} ${where}`,
+        params
+    );
+
+    const [rows] = await db.query(
+        `${query} ${where} ORDER BY a.starts_at DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+        enabled ? [...params, limit, offset] : params
+    );
+
+    sendRows(res, rows, total, page, limit, enabled);
 }
 
 export async function available(req, res) {
@@ -92,37 +179,49 @@ export async function available(req, res) {
             });
     }
 
+    const rules = await businessRules();
+
+    if (isClosedOn(v.date, rules)) {
+        return res.json({ durationMinutes: service.duration_minutes, slots: [] });
+    }
+
+    if (await staffOnLeave(v.staffId, v.date)) {
+        return res.json({ durationMinutes: service.duration_minutes, slots: [] });
+    }
+
     const [busy] = await db.query(
         "SELECT starts_at, ends_at FROM appointments WHERE staff_id=? AND DATE(starts_at)=? AND status NOT IN ('CANCELLED','NO_SHOW')",
         [v.staffId, v.date]
     );
 
     const slots = [];
+    const now = Date.now();
+    const isToday = v.date === toLocalDate(new Date());
 
-    for (let h = 9; h < 18; h++) {
-        for (const m of [0, 30]) {
-            const start = new Date(
-                `${v.date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`
+    for (
+        let m = rules.openMinutes;
+        m + service.duration_minutes <= rules.closeMinutes;
+        m += rules.slotMinutes
+    ) {
+        const start = new Date(`${v.date}T00:00:00`);
+        start.setMinutes(start.getMinutes() + m);
+
+        const end = new Date(
+            start.getTime() + service.duration_minutes * 60000
+        );
+
+        if (isToday && start.getTime() < now) continue;
+
+        if (
+            !busy.some(
+                b =>
+                    start < new Date(b.ends_at) &&
+                    end > new Date(b.starts_at)
+            )
+        ) {
+            slots.push(
+                start.toTimeString().slice(0, 5)
             );
-
-            const end = new Date(
-                start.getTime() +
-                    service.duration_minutes * 60000
-            );
-
-            if (end.getHours() > 18) continue;
-
-            if (
-                !busy.some(
-                    b =>
-                        start < new Date(b.ends_at) &&
-                        end > new Date(b.starts_at)
-                )
-            ) {
-                slots.push(
-                    start.toTimeString().slice(0, 5)
-                );
-            }
         }
     }
 
@@ -250,10 +349,37 @@ export async function create(req, res) {
             );
         }
 
-        if (!isWithinBusinessHours(start, end)) {
+        const rules = await businessRules();
+        const dateString = toLocalDate(start);
+
+        if (!isWithinBusinessHours(start, end, rules)) {
             throw Object.assign(
                 new Error(
-                    'Appointments must fall within business hours (09:00-18:00)'
+                    'Appointments must fall within the configured business hours'
+                ),
+                {
+                    status: 422,
+                    expose: true
+                }
+            );
+        }
+
+        if (isClosedOn(dateString, rules)) {
+            throw Object.assign(
+                new Error(
+                    'The salon is closed on this day'
+                ),
+                {
+                    status: 422,
+                    expose: true
+                }
+            );
+        }
+
+        if (await staffOnLeave(v.staffId, dateString)) {
+            throw Object.assign(
+                new Error(
+                    'This staff member is on leave that day'
                 ),
                 {
                     status: 422,
@@ -297,6 +423,17 @@ export async function create(req, res) {
         );
 
         await conn.commit();
+
+        const [[customer]] = await db.query(
+            'SELECT user_id FROM customers WHERE id=?',
+            [customerId]
+        );
+
+        await notifications.create(
+            customer?.user_id,
+            'Appointment booked',
+            `Your appointment ${number} has been booked for ${toLocalDateTime(start)}.`
+        );
 
         res.status(201).json({
             id: r.insertId,
@@ -391,13 +528,33 @@ export async function reschedule(req, res) {
                 });
         }
 
-        if (!isWithinBusinessHours(start, end)) {
+        const rules = await businessRules();
+        const dateString = toLocalDate(start);
+
+        if (!isWithinBusinessHours(start, end, rules)) {
             await conn.rollback();
             return res
                 .status(422)
                 .json({
-                    message:
-                        'Appointments must fall within business hours (09:00-18:00)'
+                    message: 'Appointments must fall within business hours'
+                });
+        }
+
+        if (isClosedOn(dateString, rules)) {
+            await conn.rollback();
+            return res
+                .status(422)
+                .json({
+                    message: 'The salon is closed on this day'
+                });
+        }
+
+        if (await staffOnLeave(appt.staff_id, dateString)) {
+            await conn.rollback();
+            return res
+                .status(422)
+                .json({
+                    message: 'This staff member is on leave that day'
                 });
         }
 
@@ -432,6 +589,25 @@ export async function reschedule(req, res) {
 
         await conn.commit();
 
+        const [[customer]] = await db.query(
+            'SELECT user_id FROM customers WHERE id=?',
+            [appt.customer_id]
+        );
+
+        await notifications.create(
+            customer?.user_id,
+            'Appointment rescheduled',
+            `Your appointment ${appt.appointment_number} was moved to ${toLocalDateTime(start)}.`
+        );
+
+        await audit.log(
+            req.user.id,
+            'APPOINTMENT_RESCHEDULE',
+            'appointments',
+            appt.id,
+            `Moved to ${toLocalDateTime(start)}`
+        );
+
         res.json({
             message: 'Appointment rescheduled'
         });
@@ -462,7 +638,7 @@ export async function updateStatus(req, res) {
         .parse(req.body);
 
     const [[current]] = await db.query(
-        'SELECT status FROM appointments WHERE id=?',
+        'SELECT * FROM appointments WHERE id=?',
         [req.params.id]
     );
 
@@ -525,6 +701,14 @@ export async function updateStatus(req, res) {
                 });
         }
 
+        await audit.log(
+            req.user.id,
+            'APPOINTMENT_STATUS',
+            'appointments',
+            req.params.id,
+            `Customer set status to ${v.status}`
+        );
+
         return res.json({
             message: 'Appointment updated'
         });
@@ -548,6 +732,25 @@ export async function updateStatus(req, res) {
             v.status,
             req.params.id
         ]
+    );
+
+    await audit.log(
+        req.user.id,
+        'APPOINTMENT_STATUS',
+        'appointments',
+        req.params.id,
+        `${current.status} → ${v.status}`
+    );
+
+    const [[customer]] = await db.query(
+        'SELECT user_id FROM customers WHERE id=?',
+        [current.customer_id]
+    );
+
+    await notifications.create(
+        customer?.user_id,
+        'Appointment status updated',
+        `Your appointment ${current.appointment_number} is now ${v.status}.`
     );
 
     res.json({ message: 'Appointment updated' });

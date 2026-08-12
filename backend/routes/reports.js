@@ -5,7 +5,7 @@ import ah from '../utils/asyncHandler.js';
 
 const r = Router();
 
-r.use(authenticate, authorize('ADMIN', 'STAFF'));
+r.use(authenticate, authorize('ADMIN', 'STAFF', 'MANAGER'));
 
 r.get(
     '/dashboard',
@@ -43,6 +43,56 @@ r.get(
             appointmentStatus,
             staffPerformance
         });
+    })
+);
+
+// Commission report: service revenue per staff × commission_rate.
+r.get(
+    '/commission',
+    ah(async (req, res) => {
+        const to = req.query.to || new Date().toISOString().slice(0, 10);
+        const from = req.query.from || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+
+        const [rows] = await db.query(
+            `SELECT
+                st.id staff_id,
+                CONCAT(u.first_name,' ',u.last_name) staff_name,
+                st.commission_rate,
+                COUNT(DISTINCT s.id) sales_count,
+                COALESCE(SUM(CASE WHEN si.item_type='SERVICE' THEN si.line_total ELSE 0 END),0) service_revenue,
+                COALESCE(SUM(si.line_total),0) total_revenue,
+                ROUND(COALESCE(SUM(CASE WHEN si.item_type='SERVICE' THEN si.line_total ELSE 0 END),0) * st.commission_rate / 100, 2) commission_amount
+             FROM sales s
+             JOIN staff st ON st.id=s.staff_id
+             JOIN users u ON u.id=st.user_id
+             JOIN sale_items si ON si.sale_id=s.id
+             WHERE s.status='COMPLETED' AND s.staff_id IS NOT NULL
+               AND s.completed_at >= ? AND s.completed_at < ? + INTERVAL 1 DAY
+             GROUP BY st.id, st.commission_rate, u.first_name, u.last_name
+             ORDER BY commission_amount DESC`,
+            [from, to]
+        );
+
+        const [[totals]] = await db.query(
+            `SELECT
+                COALESCE(SUM(service_revenue),0) service_revenue,
+                COALESCE(SUM(commission_amount),0) commission_amount
+             FROM (
+                SELECT
+                    st.id,
+                    COALESCE(SUM(CASE WHEN si.item_type='SERVICE' THEN si.line_total ELSE 0 END),0) service_revenue,
+                    COALESCE(SUM(CASE WHEN si.item_type='SERVICE' THEN si.line_total ELSE 0 END),0) * st.commission_rate / 100 commission_amount
+                FROM sales s
+                JOIN staff st ON st.id=s.staff_id
+                JOIN sale_items si ON si.sale_id=s.id
+                WHERE s.status='COMPLETED' AND s.staff_id IS NOT NULL
+                  AND s.completed_at >= ? AND s.completed_at < ? + INTERVAL 1 DAY
+                GROUP BY st.id, st.commission_rate
+             ) t`,
+            [from, to]
+        );
+
+        res.json({ from, to, rows, totals });
     })
 );
 

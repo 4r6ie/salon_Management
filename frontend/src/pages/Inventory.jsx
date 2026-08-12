@@ -8,8 +8,10 @@ import {
     SearchBar,
     fmtDateTime
 } from '../components/ui';
+import { useToast } from '../components/Toast';
 
 function AdjustForm({ onDone }) {
+    const { toast } = useToast();
     const [products, setProducts] = useState([]);
     const [data, setData] = useState({
         productId: '',
@@ -43,11 +45,13 @@ function AdjustForm({ onDone }) {
                 notes: data.notes || undefined
             });
 
+            toast('Stock adjusted', 'success');
             onDone();
         } catch (e) {
-            alert(
+            toast(
                 e.response?.data?.message ||
-                    'Unable to adjust stock'
+                    'Unable to adjust stock',
+                'error'
             );
         } finally {
             setBusy(false);

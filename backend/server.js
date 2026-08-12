@@ -4,6 +4,10 @@ import bcrypt from 'bcrypt';
 import { SalonApplication } from './app.js';
 import createAuthRouter from './routes/auth.js';
 import createResourceRouter from './routes/resources.js';
+import createSettingsRouter from './routes/settings.js';
+import createStaffLeavesRouter from './routes/staffLeaves.js';
+import createNotificationsRouter from './routes/notifications.js';
+import createAuditRouter from './routes/audit.js';
 import userAdminRouter from './routes/users.js';
 import appointments from './routes/appointments.js';
 import sales from './routes/sales.js';
@@ -14,6 +18,13 @@ import staffServices from './routes/staffServices.js';
 import { AuthController } from './controllers/authController.js';
 import { ResourceController, ResourceService } from './controllers/resourceController.js';
 import { UserService } from './services/users.js';
+import { SettingsService } from './services/settings.js';
+import { SettingsController } from './controllers/settingsController.js';
+import { AuditService } from './services/audit.js';
+import { AuditController } from './controllers/auditController.js';
+import { StaffLeaveController } from './controllers/staffLeaveController.js';
+import { NotificationService } from './services/notifications.js';
+import { NotificationController } from './controllers/notificationController.js';
 
 /**
  * The dev seed file ships a plaintext password for the single seed user
@@ -46,6 +57,11 @@ async function normalizeSeedPasswords() {
 const userService = new UserService(db);
 const authController = new AuthController({ database: db, userService, jwtSecret: env.jwtSecret });
 const resourceController = new ResourceController(new ResourceService(db));
+const settingsController = new SettingsController(new SettingsService(db));
+const auditService = new AuditService(db);
+const auditController = new AuditController(auditService);
+const staffLeaveController = new StaffLeaveController(db, auditService);
+const notificationController = new NotificationController(new NotificationService(db));
 
 (async () => {
     await normalizeSeedPasswords();
@@ -65,7 +81,11 @@ const resourceController = new ResourceController(new ResourceService(db));
             '/api/sales': sales,
             '/api/inventory': inventory,
             '/api/payments': payments,
-            '/api/reports': reports
+            '/api/reports': reports,
+            '/api/settings': createSettingsRouter(settingsController),
+            '/api/staff-leaves': createStaffLeavesRouter(staffLeaveController),
+            '/api/notifications': createNotificationsRouter(notificationController),
+            '/api/audit': createAuditRouter(auditController)
         }
     }).listen();
 })().catch(error => {

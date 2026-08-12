@@ -2,20 +2,42 @@ import { Router } from 'express';
 import { z } from 'zod';
 import db from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { audit } from '../services/audit.js';
 import ah from '../utils/asyncHandler.js';
+import { parsePagination, sendRows } from '../utils/pagination.js';
 
 const r = Router();
 
-r.use(authenticate, authorize('ADMIN', 'STAFF'));
+r.use(authenticate, authorize('ADMIN', 'STAFF', 'MANAGER'));
 
 r.get(
     '/',
     ah(async (req, res) => {
-        const [rows] = await db.query(
-            'SELECT i.*,p.name product_name FROM inventory_transactions i JOIN products p ON p.id=i.product_id ORDER BY i.created_at DESC'
+        const { enabled, page, limit, offset, search } = parsePagination(
+            req.query,
+            { limit: 25 }
         );
 
-        res.json(rows);
+        const base = 'FROM inventory_transactions i JOIN products p ON p.id=i.product_id';
+        let where = '';
+        let params = [];
+
+        if (search) {
+            where = 'WHERE p.name LIKE ? OR i.type LIKE ? OR i.notes LIKE ?';
+            params = [`%${search}%`, `%${search}%`, `%${search}%`];
+        }
+
+        const [[{ total }]] = await db.query(
+            `SELECT COUNT(*) total ${base} ${where}`,
+            params
+        );
+
+        const [rows] = await db.query(
+            `SELECT i.*,p.name product_name ${base} ${where} ORDER BY i.created_at DESC${enabled ? ' LIMIT ? OFFSET ?' : ''}`,
+            enabled ? [...params, limit, offset] : params
+        );
+
+        sendRows(res, rows, total, page, limit, enabled);
     })
 );
 
@@ -70,6 +92,14 @@ r.post(
             );
 
             await c.commit();
+
+            await audit.log(
+                req.user.id,
+                'STOCK_ADJUST',
+                'inventory_transactions',
+                null,
+                `${v.type} ${v.quantityChange} of product #${v.productId}`
+            );
 
             res.status(201).json({
                 message: 'Stock updated'

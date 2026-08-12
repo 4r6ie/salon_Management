@@ -21,14 +21,14 @@ export default function createResourceRouter(name, controller) {
         router.get(
             '/',
             authenticate,
-            authorize('ADMIN', 'STAFF'),
+            authorize('ADMIN', 'STAFF', 'MANAGER'),
             asyncHandler(controller.list(name))
         );
 
         router.get(
             '/:id',
             authenticate,
-            authorize('ADMIN', 'STAFF'),
+            authorize('ADMIN', 'STAFF', 'MANAGER'),
             asyncHandler(controller.get(name))
         );
     }
