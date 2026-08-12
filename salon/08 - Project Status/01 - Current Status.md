@@ -1,9 +1,9 @@
 # Current Status
 
 > Snapshot: 2026-08-12 — verified against the running Docker stack.
-> **UPDATE (2026-08-12): Phase 0 (bugs) and Phase 1 (core admin workflows) complete & verified. See below.**
+> **UPDATE (2026-08-12): Phase 0 (bugs), Phase 1 (admin workflows), Phase 2 (mobile) complete & verified. See below.**
 
-**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phase 0 bugs fixed; Phase 1 admin workflows done; remaining work is Phase 2–4 in [[02 - Roadmap]].
+**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phases 0–2 done; remaining work is Phase 3–4 in [[02 - Roadmap]].
 
 ---
 
@@ -28,6 +28,22 @@
 | **New:** migration failed on MySQL 8.4 | `sale_items` CHECK `chk_sale_items_type_reference` referenced columns used in FK referential actions (error 3823). Removed explicit `ON DELETE RESTRICT ON UPDATE CASCADE` from `fk_sale_items_service` / `fk_sale_items_product` | migration `001_initial_schema.sql` applies cleanly; all 11 tables present |
 
 > 🔎 **Also discovered:** the pre-existing dev DB had drifted (missing `sale_items`/`payments` tables + user/customer mapping mismatch). The volume was reset and reseeded — the DB now matches `001_demo_data.sql` exactly.
+
+## ✅ Phase 2 — mobile completeness (completed & verified)
+
+- **Backend addition:** `POST /auth/change-password` — verifies current password (bcrypt, wrong → 401), validates new ≥ 8 chars, hashes & saves. Verified end-to-end incl. wrong-password 401 and reverted the test password.
+- **New `DatePicker` component** (`mobile/components/DatePicker.js`): next 30 days grid, past days and **Sundays** disabled, gold selected state.
+- **`SelectStaff`** now uses `GET /staff-services/capable?serviceId=` (only staff who perform the chosen service) with a friendly empty/error message.
+- **`SelectDate`** uses the DatePicker (defaults to the first available day).
+- **`AppointmentDetails`** (real screen, `GET /appointments/:id`): service, staff, formatted time, price, notes, ref, status color; **Cancel** (PENDING/CONFIRMED/IN_PROGRESS) + **Reschedule** (PENDING/CONFIRMED) actions.
+- **`Reschedule`** screen: DatePicker + live time slots for the appointment's own staff/service, confirm → `PATCH /appointments/:id/reschedule`.
+- **My Appointments** refreshed via `useFocusEffect`; cards navigate to Details; quick **Cancel** button on PENDING/CONFIRMED/IN_PROGRESS.
+- **Edit Profile** (PATCH `/auth/me`: name/phone, updates `AuthContext`) and **Change Password** (`POST /auth/change-password`).
+- `Button`/`Card` gained `disabled`/`style` props.
+
+> Verification: Android bundle exports cleanly (733 modules). Full customer flow exercised against the live backend: capable-staff filter → availability slots → create appointment → GET details → reschedule → cancel — all passed.
+
+---
 
 ## ✅ Phase 1 — core admin workflows (completed & verified)
 
@@ -86,12 +102,9 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 ### Mobile
 | Gap | Detail |
 | --- | ------ |
-| No date picker | `SelectDate` uses today only (`BookingScreens.js:145`). |
-| Staff not filtered | `SelectStaff` shows all staff; no `staff_services` check → booking fails at Confirm. |
-| No cancel/reschedule | No UI even though API supports status changes. |
-| List not refreshed | Appointments tab loads once; no refresh on focus/after booking. |
-| Placeholders | Appointment Details/History, Notifications, Edit Profile, Settings = `Simple`. |
-| Forgot password stub | No real flow. |
+| Placeholders | Appointment History, Notifications, Settings = `Simple` (History could reuse the Appointments list; Notifications needs a backend). |
+| Forgot password stub | No real flow (needs backend email/OTP). |
+| Loading/empty states | Some screens; error toasts use `Alert` throughout. |
 
 ### Security / hardening (nice-to-have)
 - Rate limit on login.

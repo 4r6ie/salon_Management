@@ -61,10 +61,11 @@ export const styles = StyleSheet.create({
     }
 });
 
-export const Button = ({ title, onPress }) => (
+export const Button = ({ title, onPress, disabled }) => (
     <TouchableOpacity
-        style={styles.button}
+        style={[styles.button, disabled && { opacity: 0.4 }]}
         onPress={onPress}
+        disabled={disabled}
     >
         <Text style={styles.buttonText}>
             {title}
@@ -80,8 +81,8 @@ export const Field = props => (
     />
 );
 
-export const Card = ({ children }) => (
-    <View style={styles.card}>
+export const Card = ({ children, style }) => (
+    <View style={[styles.card, style]}>
         {children}
     </View>
 );

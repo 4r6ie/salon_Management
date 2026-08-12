@@ -40,6 +40,15 @@ Token is simply discarded client-side.
 ```
 ⚠️ `avatarUrl` uses `z.string().url()` — must be a valid URL or null.
 
+### POST `/auth/change-password` — change own password *(auth)*
+```jsonc
+// request
+{ "currentPassword": "old-pass", "newPassword": "new-pass-8-min" }
+// response 200 → { "message": "Password updated" }
+```
+- Verifies the current password with bcrypt; wrong password → 401.
+- `newPassword` must be ≥ 8 chars (else 422). Does **not** invalidate existing tokens.
+
 ---
 
 ## 👤 Users — `/api/users` *(ADMIN only)*
@@ -69,7 +78,7 @@ Token is simply discarded client-side.
 ```
 - `isActive: false` deactivates → that user can no longer log in (login checks `is_active`).
 - Changing `role` to STAFF/CUSTOMER auto-creates the missing profile row if none exists.
-- No password change here (use PATCH `/auth/me` for self; admin password reset is future work).
+- No password change here (use `POST /auth/change-password` for self; admin password reset is future work).
 
 ---
 

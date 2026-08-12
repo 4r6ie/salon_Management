@@ -162,4 +162,45 @@ export class AuthController {
             )
         );
     };
+
+    changePassword = async (req, res) => {
+        const value = z
+            .object({
+                currentPassword: z.string().min(1),
+                newPassword: z.string().min(8)
+            })
+            .parse(req.body);
+
+        const [[user]] = await this.db.query(
+            'SELECT password_hash FROM users WHERE id=?',
+            [req.user.id]
+        );
+
+        if (
+            !user ||
+            !(await bcrypt.compare(
+                value.currentPassword,
+                user.password_hash
+            ))
+        ) {
+            return res
+                .status(401)
+                .json({
+                    message:
+                        'Current password is incorrect'
+                });
+        }
+
+        const hash = await bcrypt.hash(
+            value.newPassword,
+            12
+        );
+
+        await this.db.query(
+            'UPDATE users SET password_hash=? WHERE id=?',
+            [hash, req.user.id]
+        );
+
+        res.json({ message: 'Password updated' });
+    };
 }

@@ -26,13 +26,17 @@ import {
     SelectStaff,
     SelectDate,
     SelectTime,
-    Confirm
+    Confirm,
+    Reschedule
 } from './screens/BookingScreens';
 
 import {
     Home,
     Appointments,
     Profile,
+    AppointmentDetails,
+    EditProfile,
+    ChangePassword,
     Simple
 } from './screens/MainScreens';
 
@@ -113,10 +117,12 @@ function Root() {
                         ['Select Date', SelectDate],
                         ['Select Time', SelectTime],
                         ['Booking Confirmation', Confirm],
-                        ['Appointment Details', Simple],
+                        ['Reschedule', Reschedule],
+                        ['Appointment Details', AppointmentDetails],
+                        ['Edit Profile', EditProfile],
+                        ['Change Password', ChangePassword],
                         ['Appointment History', Simple],
                         ['Notifications', Simple],
-                        ['Edit Profile', Simple],
                         ['Settings', Simple]
                     ].map(([n, C]) => (
                         <S.Screen

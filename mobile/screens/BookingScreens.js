@@ -13,6 +13,11 @@ import {
 import api from '../services/api';
 
 import {
+    DatePicker,
+    toISO
+} from '../components/DatePicker';
+
+import {
     Button,
     Card,
     styles
@@ -98,11 +103,17 @@ export function SelectStaff({
     navigation
 }) {
     const [staff, setStaff] = useState([]);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         api
-            .get('/staff')
-            .then(r => setStaff(r.data));
+            .get('/staff-services/capable', {
+                params: {
+                    serviceId: route.params.service.id
+                }
+            })
+            .then(r => setStaff(r.data))
+            .catch(() => setFailed(true));
     }, []);
 
     return (
@@ -110,6 +121,14 @@ export function SelectStaff({
             <Text style={styles.title}>
                 Select Staff
             </Text>
+
+            {staff.length === 0 && (
+                <Text style={styles.text}>
+                    {failed
+                        ? 'Unable to load staff. Pull back and try again.'
+                        : 'No staff currently perform this service.'}
+                </Text>
+            )}
 
             <FlatList
                 data={staff}
@@ -146,9 +165,13 @@ export function SelectDate({
     route,
     navigation
 }) {
-    const d = new Date();
-    const date =
-        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const first = new Date();
+
+    if (first.getDay() === 0) {
+        first.setDate(first.getDate() + 1);
+    }
+
+    const [date, setDate] = useState(toISO(first));
 
     return (
         <>
@@ -157,8 +180,13 @@ export function SelectDate({
             </Text>
 
             <Text style={styles.text}>
-                Booking date: {date}
+                Pick a day (Sundays and past days are unavailable)
             </Text>
+
+            <DatePicker
+                value={date}
+                onChange={setDate}
+            />
 
             <Button
                 title="View available times"
@@ -235,6 +263,128 @@ export function SelectTime({
                         </Card>
                     </TouchableOpacity>
                 )}
+            />
+        </>
+    );
+}
+
+export function Reschedule({
+    route,
+    navigation
+}) {
+    const { appointment } = route.params;
+
+    const first = new Date();
+
+    if (first.getDay() === 0) {
+        first.setDate(first.getDate() + 1);
+    }
+
+    const [date, setDate] = useState(toISO(first));
+    const [slots, setSlots] = useState([]);
+    const [time, setTime] = useState(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        setTime(null);
+        setFailed(false);
+
+        api
+            .get('/appointments/availability', {
+                params: {
+                    staffId: appointment.staff_id,
+                    serviceId: appointment.service_id,
+                    date
+                }
+            })
+            .then(r => setSlots(r.data.slots))
+            .catch(() => setFailed(true));
+    }, [date]);
+
+    const save = async () => {
+        try {
+            await api.patch(
+                `/appointments/${appointment.id}/reschedule`,
+                { startsAt: `${date}T${time}:00` }
+            );
+
+            Alert.alert(
+                'Rescheduled',
+                'Your appointment was moved.'
+            );
+
+            navigation.goBack();
+        } catch (e) {
+            Alert.alert(
+                'Unable to reschedule',
+                e.response?.data?.message ||
+                    'Try another time'
+            );
+        }
+    };
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Reschedule Appointment
+            </Text>
+
+            <Text style={styles.text}>
+                {appointment.service_name} with{' '}
+                {appointment.staff_name}
+            </Text>
+
+            <Text style={styles.text}>
+                Pick a new day (Sundays and past days are unavailable)
+            </Text>
+
+            <DatePicker
+                value={date}
+                onChange={setDate}
+            />
+
+            {failed && (
+                <Text style={styles.text}>
+                    No availability for this day.
+                </Text>
+            )}
+
+            <FlatList
+                data={slots}
+                numColumns={3}
+                renderItem={({ item }) => (
+                    <TouchableOpacity
+                        style={{ flex: 1 }}
+                        onPress={() => setTime(item)}
+                    >
+                        <Card
+                            style={{
+                                backgroundColor:
+                                    time === item
+                                        ? '#C9A227'
+                                        : undefined
+                            }}
+                        >
+                            <Text
+                                style={[
+                                    styles.text,
+                                    time === item && {
+                                        color: '#101010',
+                                        fontWeight: '700'
+                                    }
+                                ]}
+                            >
+                                {item}
+                            </Text>
+                        </Card>
+                    </TouchableOpacity>
+                )}
+            />
+
+            <Button
+                title="Confirm new time"
+                disabled={!time}
+                onPress={save}
             />
         </>
     );

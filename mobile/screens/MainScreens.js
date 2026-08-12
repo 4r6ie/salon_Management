@@ -1,14 +1,18 @@
 import {
+    useCallback,
     useContext,
     useEffect,
     useState
 } from 'react';
 
 import {
+    Alert,
     FlatList,
     Text,
     TouchableOpacity
 } from 'react-native';
+
+import { useFocusEffect } from '@react-navigation/native';
 
 import api from '../services/api';
 
@@ -17,8 +21,27 @@ import { AuthContext } from '../context/AuthContext';
 import {
     Button,
     Card,
+    Field,
     styles
 } from '../components/UI';
+
+const STATUS_COLORS = {
+    PENDING: '#C9A227',
+    CONFIRMED: '#4a9de0',
+    IN_PROGRESS: '#4caf50',
+    COMPLETED: '#888',
+    CANCELLED: '#e05252',
+    NO_SHOW: '#e05252'
+};
+
+const canCancel = s =>
+    ['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(s);
+
+const canReschedule = s =>
+    ['PENDING', 'CONFIRMED'].includes(s);
+
+const prettyDate = value =>
+    new Date(value).toLocaleString();
 
 export function Home({ navigation }) {
     return (
@@ -41,14 +64,63 @@ export function Home({ navigation }) {
     );
 }
 
-export function Appointments() {
+export function Appointments({ navigation }) {
     const [items, setItems] = useState([]);
 
-    useEffect(() => {
-        api
-            .get('/appointments')
-            .then(r => setItems(r.data));
-    }, []);
+    useFocusEffect(
+        useCallback(() => {
+            let active = true;
+
+            api
+                .get('/appointments')
+                .then(r => {
+                    if (active) setItems(r.data);
+                })
+                .catch(() => {
+                    if (active) setItems([]);
+                });
+
+            return () => {
+                active = false;
+            };
+        }, [])
+    );
+
+    const cancel = item => {
+        Alert.alert(
+            'Cancel appointment',
+            `Cancel ${item.service_name} on ${prettyDate(item.starts_at)}?`,
+            [
+                { text: 'Keep', style: 'cancel' },
+                {
+                    text: 'Cancel it',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await api.patch(
+                                `/appointments/${item.id}/status`,
+                                { status: 'CANCELLED' }
+                            );
+
+                            setItems(
+                                items.map(a =>
+                                    a.id === item.id
+                                        ? { ...a, status: 'CANCELLED' }
+                                        : a
+                                )
+                            );
+                        } catch (e) {
+                            Alert.alert(
+                                'Unable to cancel',
+                                e.response?.data?.message ||
+                                    'Please try again'
+                            );
+                        }
+                    }
+                }
+            ]
+        );
+    };
 
     return (
         <>
@@ -56,27 +128,208 @@ export function Appointments() {
                 My Appointments
             </Text>
 
+            {items.length === 0 && (
+                <Text style={styles.text}>
+                    You have no appointments yet.
+                </Text>
+            )}
+
             <FlatList
                 data={items}
                 renderItem={({ item }) => (
-                    <Card>
-                        <Text style={styles.text}>
-                            {item.service_name}
-                        </Text>
+                    <TouchableOpacity
+                        onPress={() =>
+                            navigation.navigate(
+                                'Appointment Details',
+                                { id: item.id }
+                            )
+                        }
+                    >
+                        <Card>
+                            <Text style={styles.text}>
+                                {item.service_name} ·{' '}
+                                <Text
+                                    style={{
+                                        color:
+                                            STATUS_COLORS[
+                                                item.status
+                                            ] || '#ddd'
+                                    }}
+                                >
+                                    {item.status}
+                                </Text>
+                            </Text>
 
-                        <Text style={styles.text}>
-                            {new Date(
-                                item.starts_at
-                            ).toLocaleString()} · {item.status}
-                        </Text>
-                    </Card>
+                            <Text style={styles.text}>
+                                {item.staff_name} ·{' '}
+                                {prettyDate(item.starts_at)}
+                            </Text>
+
+                            {canCancel(item.status) && (
+                                <Button
+                                    title="Cancel"
+                                    onPress={() =>
+                                        cancel(item)
+                                    }
+                                />
+                            )}
+                        </Card>
+                    </TouchableOpacity>
                 )}
             />
         </>
     );
 }
 
-export function Profile() {
+export function AppointmentDetails({
+    route,
+    navigation
+}) {
+    const { id } = route.params;
+
+    const [item, setItem] = useState(null);
+    const [failed, setFailed] = useState(false);
+
+    useFocusEffect(
+        useCallback(() => {
+            let active = true;
+
+            api
+                .get(`/appointments/${id}`)
+                .then(r => {
+                    if (active) setItem(r.data);
+                })
+                .catch(() => {
+                    if (active) setFailed(true);
+                });
+
+            return () => {
+                active = false;
+            };
+        }, [id])
+    );
+
+    const cancel = () => {
+        Alert.alert(
+            'Cancel appointment',
+            `Cancel ${item.service_name} on ${prettyDate(item.starts_at)}?`,
+            [
+                { text: 'Keep', style: 'cancel' },
+                {
+                    text: 'Cancel it',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            await api.patch(
+                                `/appointments/${id}/status`,
+                                { status: 'CANCELLED' }
+                            );
+
+                            setItem({
+                                ...item,
+                                status: 'CANCELLED'
+                            });
+                        } catch (e) {
+                            Alert.alert(
+                                'Unable to cancel',
+                                e.response?.data?.message ||
+                                    'Please try again'
+                            );
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+    if (failed) {
+        return (
+            <>
+                <Text style={styles.title}>
+                    Appointment Details
+                </Text>
+
+                <Text style={styles.text}>
+                    This appointment could not be found.
+                </Text>
+            </>
+        );
+    }
+
+    if (!item) {
+        return (
+            <Text style={styles.title}>
+                Loading…
+            </Text>
+        );
+    }
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Appointment Details
+            </Text>
+
+            <Card>
+                <Text style={styles.text}>
+                    {item.service_name} ·{' '}
+                    <Text
+                        style={{
+                            color:
+                                STATUS_COLORS[item.status] ||
+                                '#ddd'
+                        }}
+                    >
+                        {item.status}
+                    </Text>
+                </Text>
+
+                <Text style={styles.text}>
+                    {item.staff_name}
+                </Text>
+
+                <Text style={styles.text}>
+                    {prettyDate(item.starts_at)}
+                </Text>
+
+                <Text style={styles.text}>
+                    ₱{item.quoted_price}
+                </Text>
+
+                {item.customer_notes ? (
+                    <Text style={styles.text}>
+                        Note: {item.customer_notes}
+                    </Text>
+                ) : null}
+
+                <Text style={styles.text}>
+                    Ref: {item.appointment_number}
+                </Text>
+            </Card>
+
+            {canReschedule(item.status) && (
+                <Button
+                    title="Reschedule"
+                    onPress={() =>
+                        navigation.navigate(
+                            'Reschedule',
+                            { appointment: item }
+                        )
+                    }
+                />
+            )}
+
+            {canCancel(item.status) && (
+                <Button
+                    title="Cancel appointment"
+                    onPress={cancel}
+                />
+            )}
+        </>
+    );
+}
+
+export function Profile({ navigation }) {
     const {
         user,
         signOut
@@ -96,9 +349,185 @@ export function Profile() {
                 {user?.email}
             </Text>
 
+            <Text style={styles.text}>
+                {user?.phone || 'No phone number'}
+            </Text>
+
+            <Button
+                title="Edit profile"
+                onPress={() =>
+                    navigation.navigate('Edit Profile')
+                }
+            />
+
+            <Button
+                title="Change password"
+                onPress={() =>
+                    navigation.navigate('Change Password')
+                }
+            />
+
             <Button
                 title="Logout"
                 onPress={signOut}
+            />
+        </>
+    );
+}
+
+export function EditProfile({ navigation }) {
+    const {
+        user,
+        setUser
+    } = useContext(AuthContext);
+
+    const [form, setForm] = useState({
+        firstName: user?.first_name || '',
+        lastName: user?.last_name || '',
+        phone: user?.phone || ''
+    });
+
+    const set = k => v =>
+        setForm({
+            ...form,
+            [k]: v
+        });
+
+    const save = async () => {
+        try {
+            const { data } = await api.patch(
+                '/auth/me',
+                {
+                    firstName: form.firstName,
+                    lastName: form.lastName,
+                    phone: form.phone || null
+                }
+            );
+
+            setUser(data);
+
+            Alert.alert(
+                'Saved',
+                'Your profile was updated.'
+            );
+
+            navigation.goBack();
+        } catch (e) {
+            Alert.alert(
+                'Unable to save',
+                e.response?.data?.message ||
+                    'Check your details'
+            );
+        }
+    };
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Edit Profile
+            </Text>
+
+            <Field
+                placeholder="First name"
+                value={form.firstName}
+                onChangeText={set('firstName')}
+            />
+
+            <Field
+                placeholder="Last name"
+                value={form.lastName}
+                onChangeText={set('lastName')}
+            />
+
+            <Field
+                placeholder="Phone"
+                value={form.phone}
+                onChangeText={set('phone')}
+                keyboardType="phone-pad"
+            />
+
+            <Button
+                title="Save changes"
+                onPress={save}
+            />
+        </>
+    );
+}
+
+export function ChangePassword({ navigation }) {
+    const [form, setForm] = useState({
+        currentPassword: '',
+        newPassword: '',
+        confirm: ''
+    });
+
+    const set = k => v =>
+        setForm({
+            ...form,
+            [k]: v
+        });
+
+    const save = async () => {
+        if (form.newPassword !== form.confirm) {
+            Alert.alert(
+                'Passwords do not match',
+                'Please re-enter your new password.'
+            );
+
+            return;
+        }
+
+        try {
+            await api.post('/auth/change-password', {
+                currentPassword: form.currentPassword,
+                newPassword: form.newPassword
+            });
+
+            Alert.alert(
+                'Password updated',
+                'Use your new password next time you log in.'
+            );
+
+            navigation.goBack();
+        } catch (e) {
+            Alert.alert(
+                'Unable to change password',
+                e.response?.data?.message ||
+                    'Check your current password'
+            );
+        }
+    };
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Change Password
+            </Text>
+
+            <Field
+                placeholder="Current password"
+                value={form.currentPassword}
+                onChangeText={set('currentPassword')}
+                secureTextEntry
+            />
+
+            <Field
+                placeholder="New password (min 8 characters)"
+                value={form.newPassword}
+                onChangeText={set('newPassword')}
+                secureTextEntry
+            />
+
+            <Field
+                placeholder="Confirm new password"
+                value={form.confirm}
+                onChangeText={set('confirm')}
+                secureTextEntry
+            />
+
+            <Button
+                title="Update password"
+                onPress={save}
             />
         </>
     );

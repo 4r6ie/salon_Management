@@ -9,5 +9,6 @@ export default function createAuthRouter(controller) {
   router.post('/logout', (req, res) => res.status(204).end());
   router.get('/me', authenticate, asyncHandler(controller.me));
   router.patch('/me', authenticate, asyncHandler(controller.updateMe));
+  router.post('/change-password', authenticate, asyncHandler(controller.changePassword));
   return router;
 }

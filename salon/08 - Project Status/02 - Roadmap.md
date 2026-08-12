@@ -38,16 +38,18 @@ Frontend (dedicated pages replacing the read-only generic list):
 
 > Verification: 43/43 backend endpoint tests + 23/23 UI workflow smoke tests via nginx all pass. New frontend pages compile in the Vite production build. Details in [[01 - Current Status]].
 
-## Phase 2 — Mobile completeness
+## Phase 2 — Mobile completeness ✅ DONE (2026-08-12)
 
-- [ ] **Date picker** in `SelectDate` (next 30 days, disable past/Sundays).
-- [ ] **Filter staff** by `staff_services` (fetch available staff for the chosen service).
-- [ ] Cancel / reschedule appointment from "My Appointments".
-- [ ] Refresh lists on tab focus (`useFocusEffect`) and after booking.
-- [ ] Real Profile editing (PATCH `/auth/me`), change password.
-- [ ] Appointment Details screen (uses `GET /appointments/:id`).
-- [ ] Notifications (if desired — no backend/table yet).
-- [ ] Password reset flow (needs backend email/OTP).
+- [x] **Date picker** — new `DatePicker` component in `SelectDate`/`Reschedule` (next 30 days, past days & **Sundays** disabled).
+- [x] **Filter staff by capability** — `SelectStaff` now calls `GET /staff-services/capable?serviceId=` (shows "no staff" message when empty) instead of listing all staff.
+- [x] **Cancel / reschedule** — quick "Cancel" on the list card; full Actions on the new **Appointment Details** screen (Cancel + Reschedule, both status-gated).
+- [x] **Refresh on focus** — `useFocusEffect` on My Appointments + Details (refetch after booking, cancelling, rescheduling).
+- [x] **Profile editing** — new **Edit Profile** (PATCH `/auth/me`: name/phone) and **Change Password** (new `POST /auth/change-password`, verifies current password) screens.
+- [x] **Appointment Details screen** — real screen using `GET /appointments/:id` (service, staff, time, price, notes, ref, status).
+- [ ] ~~Notifications~~ — deferred: no backend/table for push (still a `Simple` placeholder).
+- [ ] ~~Password reset~~ — deferred: needs backend email/OTP service.
+
+> Verification: Android JS bundle exports cleanly (733 modules); full flow (capable-staff → availability → create → details → reschedule → cancel) exercised against the live backend; `POST /auth/change-password` verified incl. wrong-password 401. Details in [[01 - Current Status]].
 
 ## Phase 3 — Business logic & polish
 
