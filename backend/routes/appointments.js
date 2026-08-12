@@ -9,6 +9,7 @@ r.use(authenticate);
 
 r.get('/', ah(c.list));
 r.get('/availability', ah(c.available));
+r.get('/:id', ah(c.getOne));
 
 r.post(
     '/',
@@ -17,5 +18,6 @@ r.post(
 );
 
 r.patch('/:id/status', ah(c.updateStatus));
+r.patch('/:id/reschedule', ah(c.reschedule));
 
 export default r;

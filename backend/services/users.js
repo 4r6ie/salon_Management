@@ -46,3 +46,23 @@ export const customerForUser = userId =>
 
 export const staffForUser = userId =>
     defaultUserService.findStaffByUserId(userId);
+
+/**
+ * Resolve a customer profile id from either a customers.id or a users.id.
+ * Accepting both keeps the API usable by clients that only know the user id.
+ */
+export async function resolveCustomerId(input) {
+    const [[byId]] = await defaultUserService.db.query(
+        'SELECT id FROM customers WHERE id=?',
+        [input]
+    );
+
+    if (byId) return byId.id;
+
+    const [[byUser]] = await defaultUserService.db.query(
+        'SELECT id FROM customers WHERE user_id=?',
+        [input]
+    );
+
+    return byUser ? byUser.id : null;
+}

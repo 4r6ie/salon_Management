@@ -14,26 +14,29 @@
 
 > Details & verification results in [[01 - Current Status]].
 
-## Phase 1 — Core admin workflows
+## Phase 1 — Core admin workflows ✅ DONE (2026-08-12)
 
 Backend first, then wire the UI:
 
-- [ ] **User management API** — admin endpoints to create staff/customers, list users, deactivate, change role (fills the blocked `POST /customers|/staff` gap).
-- [ ] **staff_services API** — `GET/POST/DELETE /staff/:id/services` (assign capabilities).
-- [ ] **Appointments API** — `GET /:id`, reschedule endpoint; enforce status rules; block booking outside business hours / in the past.
-- [ ] **Sales API** — `GET /:id` (with items), void/refund with stock reversal.
-- [ ] **Payments API** — record partial payments, mark paid/refunded.
+- [x] **User management API** — `GET/POST/PATCH /api/users` (ADMIN): create staff/customers (+profiles in a transaction), list, deactivate, role changes. Fills the blocked `POST /customers|/staff` gap.
+- [x] **staff_services API** — `GET /capable`, `GET/POST/DELETE /:staffId/services` (mounted at `/api/staff-services`).
+- [x] **Appointments API** — `GET /:id`, `PATCH /:id/reschedule`; status transition rules; booking blocked in the past & outside 09:00–18:00.
+- [x] **Sales API** — `GET /:id` (items + payments), `POST /:id/void` (stock reversal via RETURN txns), `POST /:id/refund`.
+- [x] **Payments API** — `POST /` record payment, `PATCH /:id` status/paid_at.
+- [x] **`customerId` fix** — appointment & sale create now accept a `users.id` *or* a `customers.id` (resolved internally).
 
-Frontend:
-- [ ] Appointments page: list with filters, create form, status actions (Confirm / Start / Complete / Cancel / No-show).
-- [ ] Customers page: create/edit (uses user-management API), view history.
-- [ ] Staff page: create/edit + assign services (`staff_services`).
-- [ ] Sales page: new-sale modal (pick customer, add service/product items, discount, payment method) + view/void.
-- [ ] Inventory page: stock adjust button (already has API) + low-stock highlight.
-- [ ] Payments page: list with filter by status/method.
-- [ ] Dashboard "+ New appointment" → opens appointment form.
-- [ ] STAFF login allowed (backend already supports it).
-- [ ] Reports page: separate from Dashboard or fix/reuse.
+Frontend (dedicated pages replacing the read-only generic list):
+- [x] Appointments page: status filters, create form (customer → service → capable staff → date/time), status actions (Confirm / Start / Complete / Cancel / No-show), reschedule modal.
+- [x] Customers page: create/edit (via `/api/users`), activate/deactivate.
+- [x] Staff page: create/edit + assign services checkbox modal (`staff_services`), activate/deactivate.
+- [x] Sales page: new-sale modal (walk-in/customer, staff, payment method, discount, multi-item builder with live totals) + view (items & payments) + void/refund.
+- [x] Inventory page: stock adjust modal (STOCK_IN/OUT/ADJUSTMENT).
+- [x] Payments page: status filter, record-payment modal, mark paid/refund/void/fail buttons.
+- [x] Dashboard "+ New appointment" → navigates to the Appointments page.
+- [x] STAFF login allowed (was hard-blocked at `Login.jsx`; backend already supported it).
+- [ ] ~~Reports page: separate from Dashboard~~ — deferred; Dashboard chart reuse is fine for now.
+
+> Verification: 43/43 backend endpoint tests + 23/23 UI workflow smoke tests via nginx all pass. New frontend pages compile in the Vite production build. Details in [[01 - Current Status]].
 
 ## Phase 2 — Mobile completeness
 

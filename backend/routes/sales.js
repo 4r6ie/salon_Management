@@ -11,4 +11,8 @@ r.get('/', ah(c.list));
 
 r.post('/', ah(c.create));
 
+r.get('/:id', ah(c.getOne));
+r.post('/:id/void', ah(c.voidSale));
+r.post('/:id/refund', ah(c.refundSale));
+
 export default r;

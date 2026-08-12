@@ -42,12 +42,43 @@ Token is simply discarded client-side.
 
 ---
 
+## 👤 Users — `/api/users` *(ADMIN only)*
+
+### GET `/` — list all users
+- Joins profile rows: response includes `customer_id` and `staff_id` (null when the user has no such profile).
+- Ordered newest first. Role filter done client-side.
+
+### POST `/` — create user (staff / customer / admin)
+```jsonc
+// request — role STAFF
+{ "firstName": "Mia", "lastName": "Santos", "email": "mia2@salon.local", "password": "12345678",
+  "role": "STAFF", "phone": "09xx", "employeeCode": "STF-003", "jobTitle": "Stylist", "isBookable": true }
+// request — role CUSTOMER
+{ "firstName": "Jo", "lastName": "Doe", "email": "jo@salon.local", "password": "12345678",
+  "role": "CUSTOMER", "dateOfBirth": "1995-01-01", "gender": "FEMALE", "address": "QC" }
+// response 201 → the created user row (id, first_name, ...)
+```
+- Transactionally inserts `users` + the matching `staff` / `customers` profile row (role CUSTOMER or STAFF only).
+- `employeeCode` defaults to `STF-<userId>`; `jobTitle` defaults to `Staff`; `isBookable` defaults true.
+- Duplicate email → 409. Weak password → 422. `role` optional (defaults CUSTOMER).
+
+### PATCH `/:id` — update user
+```jsonc
+{ "firstName": "Mia", "lastName": "Cruz", "email": "...", "phone": "...", "isActive": false, "role": "CUSTOMER" }
+// response 200 → updated user row
+```
+- `isActive: false` deactivates → that user can no longer log in (login checks `is_active`).
+- Changing `role` to STAFF/CUSTOMER auto-creates the missing profile row if none exists.
+- No password change here (use PATCH `/auth/me` for self; admin password reset is future work).
+
+---
+
 ## 📇 Customers — `/api/customers` *(ADMIN/STAFF)*
 | Method | Path | Notes |
 | ------ | ---- | ----- |
 | GET | `/` | list (joins users) |
 | GET | `/:id` | one |
-| POST | `/` | ❌ **blocked** (400) — no user-management endpoint yet |
+| POST | `/` | ❌ **blocked** (400) — **create via `POST /api/users`** with `role: "CUSTOMER"` |
 | PATCH | `/:id` | update only `date_of_birth, gender, address, notes` |
 | DELETE | `/:id` | delete customer row |
 
@@ -58,9 +89,32 @@ Token is simply discarded client-side.
 | ------ | ---- | ------ | ----- |
 | GET | `/` | **public** | list (joins users; returns `is_bookable`, `job_title`, etc.) |
 | GET | `/:id` | public | |
-| POST | `/` | ADMIN | ❌ blocked (400) — no user-management endpoint yet |
+| POST | `/` | ADMIN | ❌ blocked (400) — **create via `POST /api/users`** with `role: "STAFF"` |
 | PATCH | `/:id` | ADMIN | update `employee_code, job_title, bio, hire_date, commission_rate, is_bookable` |
 | DELETE | `/:id` | ADMIN | |
+
+---
+
+## 🧩 Staff services — `/api/staff-services`
+
+### GET `/capable?serviceId=1` *(any authenticated role)*
+- Returns **staff who can perform the service** (`staff_services` join, `is_bookable = TRUE`).
+- Used by the booking UI to filter staff by the chosen service.
+```jsonc
+// response
+[{ "id": 1, "first_name": "Mia", "last_name": "Santos", "email": "...", "job_title": "Senior Hair Stylist", "employee_code": "STF-001" }]
+```
+
+### GET `/:staffId/services` *(ADMIN)* — list services assigned to staff
+### POST `/:staffId/services` *(ADMIN)* — assign services
+```jsonc
+{ "serviceIds": [1, 2] }
+// response 200 → updated list of assigned services
+```
+- 404 if staff missing; 422 if any service id doesn't exist. Idempotent (`INSERT IGNORE`).
+
+### DELETE `/:staffId/services/:serviceId` *(ADMIN)* — remove one assignment
+- 404 if that service wasn't assigned. 409 not possible (FKs on `appointments` block removing an in-use pairing via the DB).
 
 ---
 
@@ -108,9 +162,10 @@ Token is simply discarded client-side.
 // request
 {
   "customerId": 1,            // optional; ignored for CUSTOMER (uses their own)
+                              // ⚠️ accepts EITHER a customers.id OR a users.id
   "staffId": 1,
   "serviceId": 1,
-  "startsAt": "2025-08-15T09:00:00.000Z",   // ISO datetime, offset allowed
+  "startsAt": "2025-08-15T09:00:00",   // local salon time (no Z) — see note below
   "customerNotes": "optional"
 }
 // response 201
@@ -118,8 +173,22 @@ Token is simply discarded client-side.
 ```
 - Transactional: service lookup → staff capability check → **overlap check** (`FOR UPDATE`) → insert.
 - `quoted_price` = service price snapshot. Status = PENDING.
-- 422 if staff can't do service; **409** if time taken.
+- 422 if staff can't do service / **customer not found**; **409** if time taken.
+- **Business rules (Phase 1):** start time must be in the future, and the whole service must fit within **09:00–18:00** (else 422).
 - **Time format:** send local salon time — `"2026-08-15T09:00:00"` (no `Z`, no offset). ISO strings with `Z`/`+08:00` are also accepted and converted to Manila local. Times are stored as `YYYY-MM-DD HH:MM:SS` in `Asia/Manila`.
+
+### GET `/:id` — single appointment (role-scoped)
+- CUSTOMER → own appointment only (else 404). Response includes `customer_name`, `staff_name`, `service_name`.
+- 404 if missing.
+
+### PATCH `/:id/reschedule` — move an appointment
+```jsonc
+{ "startsAt": "2026-08-16T14:00:00" }   // same format rules as create
+```
+- Allowed only for **PENDING / CONFIRMED** appointments (else 422).
+- CUSTOMER → own appointment only (else 403). ADMIN/STAFF → any.
+- Re-checks business hours, past-dates, and staff overlap (excluding the appointment itself).
+- 409 on conflict; 422 on past/after-hours; 404 if not found.
 
 ### PATCH `/:id/status` — update status
 ```jsonc
@@ -127,8 +196,12 @@ Token is simply discarded client-side.
 { "status": "CANCELLED", "cancellationReason": "optional" }
 // statuses: PENDING CONFIRMED IN_PROGRESS COMPLETED CANCELLED NO_SHOW
 ```
-- **CUSTOMER:** own rows only, **and status must be `CANCELLED`** (else 403).
-- **ADMIN/STAFF:** any status, any appointment.
+- **CUSTOMER:** own rows only, **status must be `CANCELLED`** (else 403), and only when the appointment is PENDING/CONFIRMED/IN_PROGRESS (else 422).
+- **ADMIN/STAFF:** valid transitions only (Phase 1), else 422:
+  - `PENDING → CONFIRMED | CANCELLED`
+  - `CONFIRMED → IN_PROGRESS | CANCELLED | NO_SHOW`
+  - `IN_PROGRESS → COMPLETED | CANCELLED`
+  - `COMPLETED / CANCELLED / NO_SHOW → (terminal)`
 - Sets `cancelled_at = NOW()` when status = CANCELLED.
 - 404 if not found (or not yours); 403 if role/status not allowed.
 
@@ -153,8 +226,22 @@ Token is simply discarded client-side.
 { "id": 5, "saleNumber": "SAL-<ts>-<rand>", "totalAmount": 1450.00 }
 ```
 - One transaction: lock & validate each item (`FOR UPDATE`), check product stock, insert sale + sale_items, decrement stock, insert `inventory_transactions` (type SALE), insert payment (PAID).
-- 422 on: unavailable item, insufficient stock, item discount > item price, discount > subtotal.
-- ❌ No `GET /:id`, no void/refund endpoint, no sale item detail — see [[08 - Project Status]].
+- `customerId` accepts **either a customers.id or a users.id** (Phase 1). Omit for walk-in.
+- 422 on: unavailable item, insufficient stock, item discount > item price, discount > subtotal, customer not found.
+
+### GET `/:id` — full sale detail
+- Returns the sale (with `created_by`, `customer_name`, `staff_name`) **plus `items[]`** (line items) **and `payments[]`**.
+- 404 if missing.
+
+### POST `/:id/void` — void a sale (transactional)
+- Only allowed when status = `COMPLETED` (else 422).
+- Restores product stock (`+quantity`) and logs `inventory_transactions` type `RETURN` (reference = sale).
+- Sets sale status `VOIDED` and voids all its payments.
+- 404 if sale missing.
+
+### POST `/:id/refund` — refund a sale (transactional)
+- Only allowed when status = `COMPLETED` (else 422).
+- Sets sale status `REFUNDED` and marks payments `REFUNDED`. **No stock change** (goods/services already delivered).
 
 ---
 
@@ -174,7 +261,21 @@ Token is simply discarded client-side.
 ## 💳 Payments — `/api/payments` *(ADMIN/STAFF)*
 
 ### GET `/` — list (joins `sale_number`)
-- Read-only. Payments are auto-created with each sale. No create/update/refund endpoints.
+
+### POST `/` — record a payment
+```jsonc
+{ "saleId": 1, "paymentMethod": "CASH", "amount": 500, "referenceNumber": "optional" }
+// response 201 → { "id": 1 }
+```
+- Sale must exist (404). New payment is created as `PAID` immediately.
+
+### PATCH `/:id` — update a payment
+```jsonc
+{ "status": "PAID", "referenceNumber": "optional" }
+// statuses: PENDING | PAID | FAILED | REFUNDED | VOIDED
+```
+- Sets `paid_at = NOW()` the first time a payment becomes `PAID`.
+- 404 if payment missing.
 
 ---
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import db from '../config/db.js';
+import { resolveCustomerId } from '../services/users.js';
 
 const schema = z.object({
     customerId: z
@@ -70,8 +71,183 @@ export async function list(req, res) {
     res.json(rows);
 }
 
+export async function getOne(req, res) {
+    const [[sale]] = await db.query(
+        `SELECT s.*, CONCAT(u.first_name,' ',u.last_name) created_by, CONCAT(cu.first_name,' ',cu.last_name) customer_name, CONCAT(su.first_name,' ',su.last_name) staff_name
+         FROM sales s
+         JOIN users u ON u.id=s.created_by_user_id
+         LEFT JOIN customers c ON c.id=s.customer_id
+         LEFT JOIN users cu ON cu.id=c.user_id
+         LEFT JOIN staff st ON st.id=s.staff_id
+         LEFT JOIN users su ON su.id=st.user_id
+         WHERE s.id=?`,
+        [req.params.id]
+    );
+
+    if (!sale) {
+        return res
+            .status(404)
+            .json({
+                message: 'Sale not found'
+            });
+    }
+
+    const [items] = await db.query(
+        'SELECT * FROM sale_items WHERE sale_id=?',
+        [req.params.id]
+    );
+
+    const [payments] = await db.query(
+        'SELECT * FROM payments WHERE sale_id=?',
+        [req.params.id]
+    );
+
+    res.json({ ...sale, items, payments });
+}
+
+export async function voidSale(req, res) {
+    const conn = await db.getConnection();
+
+    try {
+        await conn.beginTransaction();
+
+        const [[sale]] = await conn.query(
+            'SELECT * FROM sales WHERE id=? FOR UPDATE',
+            [req.params.id]
+        );
+
+        if (!sale) {
+            await conn.rollback();
+            return res
+                .status(404)
+                .json({
+                    message: 'Sale not found'
+                });
+        }
+
+        if (sale.status !== 'COMPLETED') {
+            await conn.rollback();
+            return res
+                .status(422)
+                .json({
+                    message: `Only COMPLETED sales can be voided (current: ${sale.status})`
+                });
+        }
+
+        const [items] = await conn.query(
+            "SELECT product_id,quantity FROM sale_items WHERE sale_id=? AND item_type='PRODUCT'",
+            [req.params.id]
+        );
+
+        for (const item of items) {
+            await conn.query(
+                'UPDATE products SET stock_quantity=stock_quantity+? WHERE id=?',
+                [item.quantity, item.product_id]
+            );
+
+            await conn.query(
+                "INSERT INTO inventory_transactions (product_id,performed_by_user_id,type,quantity_change,reference_type,reference_id,notes) VALUES (?,?,'RETURN',?,'SALE',?,?)",
+                [
+                    item.product_id,
+                    req.user.id,
+                    item.quantity,
+                    req.params.id,
+                    `Voided ${sale.sale_number}`
+                ]
+            );
+        }
+
+        await conn.query(
+            "UPDATE sales SET status='VOIDED' WHERE id=?",
+            [req.params.id]
+        );
+
+        await conn.query(
+            "UPDATE payments SET status='VOIDED' WHERE sale_id=?",
+            [req.params.id]
+        );
+
+        await conn.commit();
+
+        res.json({
+            message: 'Sale voided and stock reversed'
+        });
+    } catch (e) {
+        await conn.rollback();
+        throw e;
+    } finally {
+        conn.release();
+    }
+}
+
+export async function refundSale(req, res) {
+    const conn = await db.getConnection();
+
+    try {
+        await conn.beginTransaction();
+
+        const [[sale]] = await conn.query(
+            'SELECT * FROM sales WHERE id=? FOR UPDATE',
+            [req.params.id]
+        );
+
+        if (!sale) {
+            await conn.rollback();
+            return res
+                .status(404)
+                .json({
+                    message: 'Sale not found'
+                });
+        }
+
+        if (sale.status !== 'COMPLETED') {
+            await conn.rollback();
+            return res
+                .status(422)
+                .json({
+                    message: `Only COMPLETED sales can be refunded (current: ${sale.status})`
+                });
+        }
+
+        await conn.query(
+            "UPDATE sales SET status='REFUNDED' WHERE id=?",
+            [req.params.id]
+        );
+
+        await conn.query(
+            "UPDATE payments SET status='REFUNDED' WHERE sale_id=?",
+            [req.params.id]
+        );
+
+        await conn.commit();
+
+        res.json({ message: 'Sale refunded' });
+    } catch (e) {
+        await conn.rollback();
+        throw e;
+    } finally {
+        conn.release();
+    }
+}
+
 export async function create(req, res) {
     const v = schema.parse(req.body);
+
+    let customerId = null;
+
+    if (v.customerId) {
+        customerId = await resolveCustomerId(
+            v.customerId
+        );
+
+        if (!customerId) {
+            return res
+                .status(422)
+                .json({
+                    message: 'Customer not found'
+                });
+        }
+    }
 
     const c = await db.getConnection();
 
@@ -172,7 +348,7 @@ export async function create(req, res) {
                 "INSERT INTO sales (sale_number,customer_id,appointment_id,staff_id,created_by_user_id,subtotal,discount_amount,total_amount,status,completed_at) VALUES (?,?,?,?,?,?,?,?,'COMPLETED',NOW())",
                 [
                     number,
-                    v.customerId || null,
+                    customerId,
                     v.appointmentId || null,
                     v.staffId || null,
                     req.user.id,

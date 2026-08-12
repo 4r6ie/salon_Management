@@ -1,9 +1,9 @@
 # Current Status
 
 > Snapshot: 2026-08-12 — verified against the running Docker stack.
-> **UPDATE (2026-08-12): Phase 0 complete — Bugs 1–4 fixed & verified. See below.**
+> **UPDATE (2026-08-12): Phase 0 (bugs) and Phase 1 (core admin workflows) complete & verified. See below.**
 
-**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phase 0 bugs are fixed; the remaining work is feature gaps in [[02 - Roadmap]].
+**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phase 0 bugs fixed; Phase 1 admin workflows done; remaining work is Phase 2–4 in [[02 - Roadmap]].
 
 ---
 
@@ -29,6 +29,25 @@
 
 > 🔎 **Also discovered:** the pre-existing dev DB had drifted (missing `sale_items`/`payments` tables + user/customer mapping mismatch). The volume was reset and reseeded — the DB now matches `001_demo_data.sql` exactly.
 
+## ✅ Phase 1 — core admin workflows (completed & verified)
+
+Backend (all new, 43/43 endpoint tests pass):
+- **User management** — `GET/POST/PATCH /api/users` (ADMIN): create staff/customers + profile in a transaction, list, deactivate (`isActive:false` blocks login), role change auto-creates profile.
+- **staff_services** — `GET /api/staff-services/capable?serviceId=` (any auth), `GET/POST/DELETE /api/staff-services/:staffId/services` (ADMIN).
+- **Appointments** — `GET /:id` (role-scoped), `PATCH /:id/reschedule` (PENDING/CONFIRMED only, re-checks overlap/hours), status **transition rules** (PENDING→CONFIRMED|CANCELLED, CONFIRMED→IN_PROGRESS|CANCELLED|NO_SHOW, IN_PROGRESS→COMPLETED|CANCELLED, terminal otherwise), booking blocked in the **past** & outside **09:00–18:00**.
+- **Sales** — `GET /:id` (items + payments), `POST /:id/void` (restores stock + RETURN txn), `POST /:id/refund` (no stock change).
+- **Payments** — `POST /` (record), `PATCH /:id` (status + `paid_at`).
+- **`customerId` fix** — appointment & sale create accept a **users.id or customers.id** (resolved internally; previously user id → FK 500).
+
+Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke tests via nginx pass):
+- Appointments: status filters, create form (customer → service → **capable staff** → date/time), status action buttons, reschedule modal.
+- Customers: create/edit + activate/deactivate. Staff: create/edit + **services-assignment** modal + activate/deactivate.
+- Sales: multi-item sale modal with live totals, view (items/payments), void/refund. Inventory: stock-adjust modal.
+- Payments: status filter, record payment, mark paid/refund/void/fail.
+- Dashboard "+ New appointment" now opens the Appointments page. **STAFF can log in** (was hard-blocked).
+
+---
+
 ## 🐛 Previously confirmed bugs (now fixed)
 
 ### ~~Bug 1 — Reports dashboard returns HTTP 500~~ ✅ Fixed
@@ -51,24 +70,16 @@
 ### Backend
 | Gap | Detail | Where |
 | --- | ------ | ----- |
-| No staff/customer user management | `POST /customers` and `POST /staff` are hard-blocked ("Create through user management"), but **no such endpoint exists**. No way to add staff/customers, change roles, or deactivate users. | `resourceController.js:209` |
-| No `staff_services` API | Can't assign which services a staff can perform after setup. | (missing) |
-| No `GET /sales/:id` | Can't view a sale's line items. | `sales.js` |
-| No void/refund | `sales.status` supports VOIDED/REFUNDED but no endpoint to do it; no stock reversal on void. | `salesController.js` |
-| Payments read-only | Only auto-created with each sale; no partial/refund/status endpoints. | `payments.js` |
-| No single appointment GET | `GET /appointments/:id` missing (mobile Details is a placeholder). | `appointments.js` |
-| No business hours / settings | Slot generation hardcoded 09:00–18:00, no closed days, no holiday/leave. | `appointmentController.js:72` |
+| No business hours / settings | Slot generation hardcoded 09:00–18:00, no closed days, no holiday/leave config. | `appointmentController.js` |
 | No password reset / email | Forgot Password screen is a stub; no email service. | — |
-| No tests / lint | No test framework, no lint script in any package.json. | — |
+| No tests / lint | No test framework, no lint script in any package.json (manual smoke scripts used). | — |
+| No pagination/search | Large tables returned in full. | — |
 
 ### Frontend (admin)
 | Gap | Detail |
 | --- | ------ |
-| Read-only pages | Customers, Staff, Appointments, Inventory, Sales, Payments have **no actions** (no add/edit/delete/status/sale). Only Services & Products editable. |
-| "+ New appointment" dead | Dashboard button has no handler. |
-| STAFF can't login | `Login.jsx:16` blocks any non-ADMIN. |
-| Reports = Dashboard | `App.jsx:38` maps "Reports" to the same component. |
-| No delete UI | Backend DELETE exists; no button anywhere. |
+| Reports = Dashboard | `App.jsx` maps "Reports" to the same component. |
+| No delete UI | Backend DELETE exists; only edit/status actions wired. |
 | Settings placeholder | Static text only. |
 | Hardcoded identity | "Admin"/"Administrator"/"A" avatar in Dashboard/Layout. |
 

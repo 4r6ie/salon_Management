@@ -76,7 +76,7 @@ function Chart({ title, children }) {
     );
 }
 
-export default function Dashboard() {
+export default function Dashboard({ onNewAppointment }) {
     const [d, setD] = useState(null);
 
     useEffect(() => {
@@ -117,7 +117,10 @@ export default function Dashboard() {
                     </h2>
                 </div>
 
-                <button className="rounded-xl bg-[#181817] px-4 py-3 text-sm font-medium text-white">
+                <button
+                    onClick={onNewAppointment}
+                    className="rounded-xl bg-[#181817] px-4 py-3 text-sm font-medium text-white"
+                >
                     + New appointment
                 </button>
             </div>

@@ -1,21 +1,14 @@
 import { Router } from 'express';
-import db from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import ah from '../utils/asyncHandler.js';
+import * as c from '../controllers/paymentController.js';
 
 const r = Router();
 
 r.use(authenticate, authorize('ADMIN', 'STAFF'));
 
-r.get(
-    '/',
-    ah(async (req, res) => {
-        const [rows] = await db.query(
-            'SELECT p.*,s.sale_number FROM payments p JOIN sales s ON s.id=p.sale_id ORDER BY p.created_at DESC'
-        );
-
-        res.json(rows);
-    })
-);
+r.get('/', ah(c.list));
+r.post('/', ah(c.create));
+r.patch('/:id', ah(c.update));
 
 export default r;

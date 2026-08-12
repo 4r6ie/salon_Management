@@ -3,6 +3,12 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
+import Appointments from './pages/Appointments';
+import Customers from './pages/Customers';
+import Staff from './pages/Staff';
+import Inventory from './pages/Inventory';
+import Sales from './pages/Sales';
+import Payments from './pages/Payments';
 import Resource from './pages/Resource';
 
 export default function App() {
@@ -36,7 +42,23 @@ export default function App() {
             }}
         >
             {page === 'Dashboard' || page === 'Reports' ? (
-                <Dashboard />
+                <Dashboard
+                    onNewAppointment={() =>
+                        setPage('Appointments')
+                    }
+                />
+            ) : page === 'Appointments' ? (
+                <Appointments />
+            ) : page === 'Customers' ? (
+                <Customers />
+            ) : page === 'Staff' ? (
+                <Staff />
+            ) : page === 'Inventory' ? (
+                <Inventory />
+            ) : page === 'Sales' ? (
+                <Sales />
+            ) : page === 'Payments' ? (
+                <Payments />
             ) : (
                 <Resource page={page} />
             )}
