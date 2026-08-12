@@ -31,7 +31,7 @@ export default function Register({ onBackToLogin }) {
     };
 
     return (
-        <main className="grid min-h-screen place-items-center bg-[#181817] p-5">
+        <main className="grid min-h-screen place-items-center bg-gradient-to-br from-[#c9a227] via-[#8a6d14] to-[#181817] p-5">
             <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
                 <div className="mb-7 text-center">
                     <button type="button" onClick={() => setLogoOpen(true)} className="mx-auto mb-3 block"><img src="/nam-logo.png" alt="NAM Salon Studio" className="h-14 w-14 rounded-full object-cover" /></button>
