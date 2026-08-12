@@ -48,7 +48,7 @@ export function Login({ navigation }) {
     const { signIn } = useContext(AuthContext);
 
     const [email, setEmail] = useState(
-        'jamie.cruz@example.com'
+        'admin@salon.local'
     );
 
     const [password, setPassword] = useState(

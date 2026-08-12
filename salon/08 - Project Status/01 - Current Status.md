@@ -114,14 +114,16 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 
 ---
 
-## Database state (after Phase 0 reset)
+## Database state (2026-08-12 reseed)
 
-The volume was recreated on 2026-08-12, so the DB now **exactly matches** the seed:
+Volume was recreated, so the DB now **exactly matches** the seed:
 ```
-users: 1=admin 2=mia(STAFF) 3=ava(STAFF) 4=jamie(CUSTOMER)
-customers: id 1 → user 4 (jamie)
+users: 1=admin@salon.local (ADMIN)  ← the only user
+customers: (none)  staff: (none)
 ```
 All 11 tables exist. To reset again: `docker compose down -v && docker compose up -d --build` (⚠️ wipes data).
+
+**Seed & password policy:** `001_demo_data.sql` ships the seed user's password **plaintext** (no bcrypt hashes in the repo). On backend boot, `normalizeSeedPasswords()` in `server.js` finds any `password_hash` not starting with `$2` and replaces it with a real bcrypt hash — so the file stays hash-free while the DB stores hashes. Verified: after boot the single admin row reads `$2b$12$…` and logs in with `admin@salon.local` / `password`. Old seed accounts (Mia, Ava, Jamie) removed.
 
 ## Continue reading
 
