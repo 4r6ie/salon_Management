@@ -34,7 +34,7 @@ Frontend (dedicated pages replacing the read-only generic list):
 - [x] Payments page: status filter, record-payment modal, mark paid/refund/void/fail buttons.
 - [x] Dashboard "+ New appointment" → navigates to the Appointments page.
 - [x] STAFF login allowed (was hard-blocked at `Login.jsx`; backend already supported it).
-- [ ] ~~Reports page: separate from Dashboard~~ — deferred; Dashboard chart reuse is fine for now.
+- [x] **Reports page** — real page with date-range KPI cards + per-staff commission table (shipped with Phase 3).
 
 > Verification: 43/43 backend endpoint tests + 23/23 UI workflow smoke tests via nginx all pass. New frontend pages compile in the Vite production build. Details in [[01 - Current Status]].
 
@@ -46,8 +46,8 @@ Frontend (dedicated pages replacing the read-only generic list):
 - [x] **Refresh on focus** — `useFocusEffect` on My Appointments + Details (refetch after booking, cancelling, rescheduling).
 - [x] **Profile editing** — new **Edit Profile** (PATCH `/auth/me`: name/phone) and **Change Password** (new `POST /auth/change-password`, verifies current password) screens.
 - [x] **Appointment Details screen** — real screen using `GET /appointments/:id` (service, staff, time, price, notes, ref, status).
-- [ ] ~~Notifications~~ — deferred: no backend/table for push (still a `Simple` placeholder).
-- [ ] ~~Password reset~~ — deferred: needs backend email/OTP service.
+- [x] **Notifications screen** — real screen wired to `/api/notifications` (unread bold, mark-read/mark-all).
+- [x] **Password reset** — `POST /auth/forgot-password` (6-digit code, 15-min expiry) + `POST /auth/reset-password`; real Forgot Password + Reset Password mobile screens. Code is returned in the API response for development — email delivery is still Phase 4.
 
 > Verification: Android JS bundle exports cleanly (733 modules); full flow (capable-staff → availability → create → details → reschedule → cancel) exercised against the live backend; `POST /auth/change-password` verified incl. wrong-password 401. Details in [[01 - Current Status]].
 

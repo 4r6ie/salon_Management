@@ -49,6 +49,28 @@ Token is simply discarded client-side.
 - Verifies the current password with bcrypt; wrong password → 401.
 - `newPassword` must be ≥ 8 chars (else 422). Does **not** invalidate existing tokens.
 
+### POST `/auth/forgot-password` — request a reset code *(public)*
+```jsonc
+// request
+{ "email": "jo@x.com" }
+// response 200 (user found — dev only; code is returned so the app can complete the flow)
+{ "message": "If that email address is registered, a reset code has been sent.", "code": "482913", "expiresInMinutes": 15 }
+// response 200 (no such account — identical message, no `code`)
+{ "message": "If that email address is registered, a reset code has been sent." }
+```
+- Issues a 6-digit code (SHA-256 hashed) stored in `password_resets`, valid **15 minutes**.
+- Rate-limited via `authLimiter`. Same message whether or not the account exists (no enumeration).
+- ⚠️ No SMTP service yet: the code is returned in the payload for development. When email delivery is added (Phase 4), omit `code` and send it out of band.
+
+### POST `/auth/reset-password` — redeem a reset code *(public)*
+```jsonc
+// request
+{ "email": "jo@x.com", "code": "482913", "newPassword": "new-pass-8-min" }
+// response 200 → { "message": "Password updated. You can now sign in." }
+```
+- Validates the code: must match, be unused, and unexpired → else 400.
+- Updates the password hash and marks the code used **in one transaction**. `newPassword` ≥ 8 chars (else 422).
+
 ---
 
 ## 👤 Users — `/api/users` *(ADMIN only)*

@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { AuthContext } from '../context/AuthContext';
+import api from '../services/api';
 import {
     Button,
     Field,
@@ -190,7 +191,56 @@ export function Register() {
     );
 }
 
-export function ForgotPassword() {
+export function ForgotPassword({ navigation }) {
+    const [email, setEmail] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const send = async () => {
+        setBusy(true);
+
+        try {
+            const { data } = await api.post(
+                '/auth/forgot-password',
+                { email }
+            );
+
+            if (data.code) {
+                Alert.alert(
+                    'Reset code sent',
+                    `Your code is ${data.code}. It expires in ${data.expiresInMinutes} minutes.`,
+                    [
+                        {
+                            text: 'Cancel',
+                            style: 'cancel'
+                        },
+                        {
+                            text: 'Continue',
+                            onPress: () =>
+                                navigation.navigate(
+                                    'Reset Password',
+                                    { email }
+                                )
+                        }
+                    ]
+                );
+            } else {
+                Alert.alert(
+                    'Request received',
+                    data.message ||
+                        'If the address exists, a reset code will be sent.'
+                );
+            }
+        } catch (e) {
+            Alert.alert(
+                'Unable to send',
+                e.response?.data?.message ||
+                    'Please try again'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <>
             <Text style={styles.title}>
@@ -198,20 +248,118 @@ export function ForgotPassword() {
             </Text>
 
             <Text style={styles.text}>
-                Password reset delivery is configured by
-                the backend email service in production.
+                Enter the email you registered with and
+                we will send you a reset code.
             </Text>
 
-            <Field placeholder="Email address" />
+            <Field
+                placeholder="Email address"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+            />
 
             <Button
-                title="Send reset link"
-                onPress={() =>
-                    Alert.alert(
-                        'Request received',
-                        'If the address exists, a reset link will be sent.'
-                    )
+                title="Send reset code"
+                disabled={busy}
+                onPress={send}
+            />
+        </>
+    );
+}
+
+export function ResetPassword({ navigation, route }) {
+    const initialEmail = route.params?.email || '';
+
+    const [email, setEmail] = useState(initialEmail);
+    const [code, setCode] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirm, setConfirm] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const save = async () => {
+        if (password !== confirm) {
+            return Alert.alert(
+                'Passwords do not match',
+                'Please re-enter your new password.'
+            );
+        }
+
+        setBusy(true);
+
+        try {
+            const { data } = await api.post(
+                '/auth/reset-password',
+                {
+                    email,
+                    code,
+                    newPassword: password
                 }
+            );
+
+            Alert.alert(
+                'Password reset',
+                data.message || 'You can now sign in.',
+                [
+                    {
+                        text: 'Sign in',
+                        onPress: () =>
+                            navigation.popToTop()
+                    }
+                ]
+            );
+        } catch (e) {
+            Alert.alert(
+                'Reset failed',
+                e.response?.data?.message ||
+                    'Check the code and try again'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Reset Password
+            </Text>
+
+            <Field
+                placeholder="Email address"
+                value={email}
+                onChangeText={setEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+            />
+
+            <Field
+                placeholder="6-digit code"
+                value={code}
+                onChangeText={setCode}
+                keyboardType="number-pad"
+                maxLength={6}
+            />
+
+            <Field
+                placeholder="New password (min 8 characters)"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+            />
+
+            <Field
+                placeholder="Confirm new password"
+                value={confirm}
+                onChangeText={setConfirm}
+                secureTextEntry
+            />
+
+            <Button
+                title="Reset password"
+                disabled={busy}
+                onPress={save}
             />
         </>
     );

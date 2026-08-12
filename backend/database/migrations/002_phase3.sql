@@ -1,6 +1,12 @@
 -- Phase 3 | MySQL 8 migration
 -- Business settings (key-value), staff leave, in-app notifications, audit log.
 
+-- Databases created before the MANAGER role existed only allow
+-- ('ADMIN','STAFF','CUSTOMER'). Bring them up to date; this is a no-op on
+-- databases created from the current 001 schema.
+ALTER TABLE users
+  MODIFY COLUMN role ENUM('ADMIN', 'STAFF', 'CUSTOMER', 'MANAGER') NOT NULL DEFAULT 'CUSTOMER';
+
 CREATE TABLE IF NOT EXISTS settings (
   setting_key VARCHAR(50) NOT NULL,
   setting_value JSON NOT NULL,

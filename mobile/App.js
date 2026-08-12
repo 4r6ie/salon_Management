@@ -17,7 +17,8 @@ import {
     Splash,
     Login,
     Register,
-    ForgotPassword
+    ForgotPassword,
+    ResetPassword
 } from './screens/AuthScreens';
 
 import {
@@ -160,6 +161,14 @@ function Root() {
                         {p => (
                             <Page>
                                 <ForgotPassword {...p} />
+                            </Page>
+                        )}
+                    </S.Screen>
+
+                    <S.Screen name="Reset Password">
+                        {p => (
+                            <Page>
+                                <ResetPassword {...p} />
                             </Page>
                         )}
                     </S.Screen>

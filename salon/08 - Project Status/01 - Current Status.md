@@ -39,6 +39,7 @@
 - **`Reschedule`** screen: DatePicker + live time slots for the appointment's own staff/service, confirm → `PATCH /appointments/:id/reschedule`.
 - **My Appointments** refreshed via `useFocusEffect`; cards navigate to Details; quick **Cancel** button on PENDING/CONFIRMED/IN_PROGRESS.
 - **Edit Profile** (PATCH `/auth/me`: name/phone, updates `AuthContext`) and **Change Password** (`POST /auth/change-password`).
+- **Password reset (finalized 2026-08-12)** — `POST /auth/forgot-password` issues a 6-digit code (SHA-256 hashed, `password_resets` table, 15-min expiry) and `POST /auth/reset-password` redeems it in a transaction. Real **Forgot Password** + **Reset Password** mobile screens replace the stub. Code is returned in the dev API response until Phase 4 adds email delivery.
 - `Button`/`Card` gained `disabled`/`style` props.
 
 > Verification: Android bundle exports cleanly (733 modules). Full customer flow exercised against the live backend: capable-staff filter → availability slots → create appointment → GET details → reschedule → cancel — all passed.
@@ -108,7 +109,7 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 | Gap | Detail | Where |
 | --- | ------ | ----- |
 | ~~No business hours / settings~~ | ✅ Done — `settings` KV store + business rules wired into slot generation/booking. | `appointmentController.js`, `services/settings.js` |
-| No password reset / email | Forgot Password screen is a stub; no email service (in-app notifications cover status updates). | — |
+| ~~No password reset / email~~ | ✅ Password reset via 6-digit OTP (`/auth/forgot-password`, `/auth/reset-password`); no email service yet — code returned in the dev API response, SMTP deferred to Phase 4. | `authController.js` |
 | No tests / lint | No test framework, no lint script in any package.json (manual smoke scripts used). | — |
 | ~~No pagination/search~~ | ✅ Done — `utils/pagination.js` wired into all list routes. | — |
 
@@ -125,7 +126,7 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 | --- | ------ |
 | ~~Notifications placeholder~~ | ✅ Done — real Notifications screen wired to `/api/notifications`. |
 | Placeholders | Appointment History, Settings = `Simple`. |
-| Forgot password stub | No real flow (needs backend email/OTP). |
+| ~~Forgot password stub~~ | ✅ Done — real Forgot Password + Reset Password screens (OTP flow). |
 | ~~Loading/empty states~~ | ✅ Done — loading/empty/error states across booking, appointments, notifications. |
 
 ### Security / hardening (nice-to-have)
@@ -138,14 +139,18 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 
 ## Database state (2026-08-12 reseed)
 
-Volume was recreated, so the DB now **exactly matches** the seed:
+Volume was recreated, so the DB now **exactly matches** the seed. Demo accounts (all password `password`):
 ```
-users: 1=admin@salon.local (ADMIN)  ← the only user
-customers: (none)  staff: (none)
+1 admin@salon.local  ADMIN    — system admin
+2 staff@salon.local  STAFF    — Maria Santos, Senior Stylist (bookable)
+3 manager@salon.local MANAGER — Juan Dela Cruz, Salon Manager (staff row, not bookable)
+4 customer@salon.local CUSTOMER — Ana Reyes (customer profile)
 ```
-All 11 tables exist. To reset again: `docker compose down -v && docker compose up -d --build` (⚠️ wipes data).
+`staff_services` links staff #1 to all 4 seeded services. To reset the DB to this exact state: `docker compose down -v && docker compose up -d --build` (⚠️ wipes data).
 
-**Seed & password policy:** `001_demo_data.sql` ships the seed user's password **plaintext** (no bcrypt hashes in the repo). On backend boot, `normalizeSeedPasswords()` in `server.js` finds any `password_hash` not starting with `$2` and replaces it with a real bcrypt hash — so the file stays hash-free while the DB stores hashes. Verified: after boot the single admin row reads `$2b$12$…` and logs in with `admin@salon.local` / `password`. Old seed accounts (Mia, Ava, Jamie) removed.
+**Applying to an existing DB:** the running volume only runs init scripts once, so databases created before the MANAGER role existed need `npm run migrate` in `backend/` — `002_phase3.sql` now includes the `ALTER TABLE users MODIFY role ENUM(...)` that adds `MANAGER`. For pre-existing DBs also run `npm run seed` (or `docker compose down -v && up`) to get the demo accounts.
+
+**Seed & password policy:** `001_demo_data.sql` ships seed passwords **plaintext** (no bcrypt hashes in the repo). On backend boot, `normalizeSeedPasswords()` in `server.js` finds any `password_hash` not starting with `$2` and replaces it with a real bcrypt hash — so the file stays hash-free while the DB stores hashes. Verified: after boot the admin row reads `$2b$12$…` and logs in with `admin@salon.local` / `password`. Old seed accounts (Mia, Ava, Jamie) removed.
 
 ## Continue reading
 

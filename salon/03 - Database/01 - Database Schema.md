@@ -1,6 +1,6 @@
 # Database Schema
 
-> Source of truth: `backend/database/migrations/001_initial_schema.sql`
+> Source of truth: `backend/database/migrations/001_initial_schema.sql` + `002_phase3.sql` + `003_password_reset.sql`
 > Engine: **MySQL 8.4**, InnoDB, `utf8mb4_unicode_ci`.
 
 ## Entity relationship overview
@@ -140,6 +140,41 @@ An appointment's `(staff_id, service_id)` must exist here — enforced by FK on 
 | notes VARCHAR(500) | |
 
 **Invariant:** every product stock change should also insert one history row **in the same transaction**.
+
+## Settings & system tables (migrations 002–003)
+
+### `settings` (key-value, JSON values)
+- `business_hours` → `{ open, close, slotMinutes, closedWeekdays }`
+- `closed_dates` → JSON array of holiday dates
+
+### `staff_leaves`
+| Column | Notes |
+| ------ | ----- |
+| staff_id FK | CASCADE on delete |
+| start_date / end_date DATE | CHECK end >= start |
+| reason VARCHAR(500) | nullable |
+| created_by_user_id FK | nullable, SET NULL on delete |
+
+### `notifications`
+| Column | Notes |
+| ------ | ----- |
+| user_id FK | CASCADE on delete |
+| title / body | VARCHAR(200) / VARCHAR(1000) |
+| read_at DATETIME | null = unread |
+
+### `audit_log`
+| Column | Notes |
+| ------ | ----- |
+| user_id FK | nullable, SET NULL on delete (actor) |
+| action / entity_type / entity_id / details | VARCHAR |
+
+### `password_resets` (one-time reset codes)
+| Column | Notes |
+| ------ | ----- |
+| email VARCHAR(255) | case-lowered by controller |
+| token_hash CHAR(64) | SHA-256 of the 6-digit code |
+| expires_at DATETIME | 15 minutes from issue |
+| used_at DATETIME | null = unused; consumed on reset |
 
 ## Constraints & conventions summary
 

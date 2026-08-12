@@ -1,6 +1,9 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+
+const resetCodeSchema = z.string().regex(/^\d{6}$/);
 
 const registerSchema = z.object({
     firstName: z.string().min(1).max(100),
@@ -202,5 +205,118 @@ export class AuthController {
         );
 
         res.json({ message: 'Password updated' });
+    };
+
+    /**
+     * Request a password reset code for an email.
+     * No SMTP service exists yet, so in development the code is returned in
+     * the response so the client can complete the flow. When an email/SMS
+     * provider is added in Phase 4, drop the `code` from the payload and
+     * deliver it out of band instead.
+     */
+    forgotPassword = async (req, res) => {
+        const value = z
+            .object({ email: z.string().email() })
+            .parse(req.body);
+
+        const email = value.email.toLowerCase();
+
+        const [[user]] = await this.db.query(
+            'SELECT id FROM users WHERE email = ?',
+            [email]
+        );
+
+        // Same message whether or not the account exists (no enumeration).
+        const message =
+            'If that email address is registered, a reset code has been sent.';
+
+        if (!user) return res.json({ message });
+
+        const code = crypto
+            .randomInt(100000, 999999)
+            .toString();
+
+        const tokenHash = crypto
+            .createHash('sha256')
+            .update(code)
+            .digest('hex');
+
+        await this.db.query(
+            'DELETE FROM password_resets WHERE email = ? OR expires_at < NOW()',
+            [email]
+        );
+
+        await this.db.query(
+            'INSERT INTO password_resets (email, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))',
+            [email, tokenHash]
+        );
+
+        res.json({
+            message,
+            code,
+            expiresInMinutes: 15
+        });
+    };
+
+    resetPassword = async (req, res) => {
+        const value = z
+            .object({
+                email: z.string().email(),
+                code: resetCodeSchema,
+                newPassword: z.string().min(8)
+            })
+            .parse(req.body);
+
+        const email = value.email.toLowerCase();
+
+        const tokenHash = crypto
+            .createHash('sha256')
+            .update(value.code)
+            .digest('hex');
+
+        const [[reset]] = await this.db.query(
+            'SELECT id FROM password_resets WHERE email = ? AND token_hash = ? AND used_at IS NULL AND expires_at > NOW()',
+            [email, tokenHash]
+        );
+
+        if (!reset) {
+            return res.status(400).json({
+                message: 'Invalid or expired reset code'
+            });
+        }
+
+        const hash = await bcrypt.hash(
+            value.newPassword,
+            12
+        );
+
+        const connection =
+            await this.db.getConnection();
+
+        try {
+            await connection.beginTransaction();
+
+            await connection.query(
+                'UPDATE users SET password_hash=? WHERE email=?',
+                [hash, email]
+            );
+
+            await connection.query(
+                'UPDATE password_resets SET used_at=NOW() WHERE id=?',
+                [reset.id]
+            );
+
+            await connection.commit();
+        } catch (error) {
+            await connection.rollback();
+            throw error;
+        } finally {
+            connection.release();
+        }
+
+        res.json({
+            message:
+                'Password updated. You can now sign in.'
+        });
     };
 }

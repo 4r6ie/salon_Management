@@ -12,7 +12,7 @@ mysql -u root salon_management -e "source backend/database/migrations/001_initia
 mysql -u root salon_management -e "source backend/database/seeds/001_demo_data.sql"
 ```
 
-If your MySQL root account has a password, add `-p` and enter it when prompted. Seed data is for development only. Its accounts use `password` (including `admin@salon.local`).
+If your MySQL root account has a password, add `-p` and enter it when prompted. Seed data is for development only. Demo accounts all use `password`: `admin@salon.local` (ADMIN), `staff@salon.local` (STAFF), `manager@salon.local` (MANAGER), `customer@salon.local` (CUSTOMER).
 
 To inspect the data:
 
