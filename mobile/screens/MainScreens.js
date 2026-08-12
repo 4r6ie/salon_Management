@@ -82,11 +82,14 @@ export function Home({ navigation }) {
 }
 
 export function Appointments({ navigation }) {
-    const [items, setItems] = useState([]);
+    const [items, setItems] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
             let active = true;
+
+            setFailed(false);
 
             api
                 .get('/appointments')
@@ -94,7 +97,10 @@ export function Appointments({ navigation }) {
                     if (active) setItems(r.data);
                 })
                 .catch(() => {
-                    if (active) setItems([]);
+                    if (active) {
+                        setItems([]);
+                        setFailed(true);
+                    }
                 });
 
             return () => {
@@ -145,14 +151,25 @@ export function Appointments({ navigation }) {
                 My Appointments
             </Text>
 
-            {items.length === 0 && (
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load your appointments. Pull back and
+                    try again.
+                </Text>
+            )}
+
+            {items === null && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
+            {items !== null && items.length === 0 && !failed && (
                 <Text style={styles.text}>
                     You have no appointments yet.
                 </Text>
             )}
 
             <FlatList
-                data={items}
+                data={items || []}
                 renderItem={({ item }) => (
                     <TouchableOpacity
                         onPress={() =>
@@ -546,6 +563,124 @@ export function ChangePassword({ navigation }) {
                 title="Update password"
                 onPress={save}
             />
+        </>
+    );
+}
+
+export function Notifications() {
+    const [items, setItems] = useState(null);
+    const [failed, setFailed] = useState(false);
+
+    const load = useCallback(() => {
+        setFailed(false);
+
+        api
+            .get('/notifications?limit=50')
+            .then(r => {
+                setItems(r.data.rows || r.data || []);
+            })
+            .catch(() => {
+                setItems([]);
+                setFailed(true);
+            });
+    }, []);
+
+    useFocusEffect(
+        useCallback(() => {
+            load();
+        }, [load])
+    );
+
+    const markAll = async () => {
+        try {
+            await api.patch('/notifications/read-all');
+            load();
+        } catch (e) {
+            Alert.alert(
+                'Unable to update',
+                e.response?.data?.message ||
+                    'Please try again'
+            );
+        }
+    };
+
+    const markOne = async n => {
+        if (n.read_at) return;
+
+        try {
+            await api.patch(`/notifications/${n.id}/read`);
+            load();
+        } catch {
+            // Non-fatal; leave the notification unread.
+        }
+    };
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Notifications
+            </Text>
+
+            {items && items.length > 0 && (
+                <Button
+                    title="Mark all as read"
+                    onPress={markAll}
+                />
+            )}
+
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load notifications.
+                </Text>
+            )}
+
+            {items === null ? (
+                <Text style={styles.text}>Loading…</Text>
+            ) : items.length === 0 ? (
+                <Text style={styles.text}>
+                    No notifications yet.
+                </Text>
+            ) : (
+                <FlatList
+                    data={items}
+                    renderItem={({ item }) => (
+                        <TouchableOpacity
+                            onPress={() => markOne(item)}
+                        >
+                            <Card>
+                                <Text
+                                    style={[
+                                        styles.text,
+                                        {
+                                            fontWeight:
+                                                item.read_at
+                                                    ? '400'
+                                                    : '700',
+                                            color: item.read_at
+                                                ? '#999'
+                                                : '#111'
+                                        }
+                                    ]}
+                                >
+                                    {item.title}
+                                </Text>
+
+                                {item.body ? (
+                                    <Text
+                                        style={styles.text}
+                                    >
+                                        {item.body}
+                                    </Text>
+                                ) : null}
+
+                                <Text style={styles.text}>
+                                    {prettyDate(item.created_at)}
+                                </Text>
+                            </Card>
+                        </TouchableOpacity>
+                    )}
+                />
+            )}
         </>
     );
 }

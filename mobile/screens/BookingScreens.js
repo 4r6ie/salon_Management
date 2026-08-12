@@ -24,12 +24,17 @@ import {
 } from '../components/UI';
 
 export function Services({ navigation }) {
-    const [items, setItems] = useState([]);
+    const [items, setItems] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         api
             .get('/services')
-            .then(r => setItems(r.data));
+            .then(r => setItems(r.data))
+            .catch(() => {
+                setItems([]);
+                setFailed(true);
+            });
     }, []);
 
     return (
@@ -38,29 +43,44 @@ export function Services({ navigation }) {
                 Services
             </Text>
 
-            <FlatList
-                data={items}
-                renderItem={({ item }) => (
-                    <TouchableOpacity
-                        onPress={() =>
-                            navigation.navigate(
-                                'Service Details',
-                                { service: item }
-                            )
-                        }
-                    >
-                        <Card>
-                            <Text style={styles.text}>
-                                {item.name}
-                            </Text>
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load services. Check your connection
+                    and try again.
+                </Text>
+            )}
 
-                            <Text style={styles.text}>
-                                ₱{item.price} · {item.duration_minutes} min
-                            </Text>
-                        </Card>
-                    </TouchableOpacity>
-                )}
-            />
+            {items === null ? (
+                <Text style={styles.text}>Loading…</Text>
+            ) : items.length === 0 ? (
+                <Text style={styles.text}>
+                    No services available yet.
+                </Text>
+            ) : (
+                <FlatList
+                    data={items}
+                    renderItem={({ item }) => (
+                        <TouchableOpacity
+                            onPress={() =>
+                                navigation.navigate(
+                                    'Service Details',
+                                    { service: item }
+                                )
+                            }
+                        >
+                            <Card>
+                                <Text style={styles.text}>
+                                    {item.name}
+                                </Text>
+
+                                <Text style={styles.text}>
+                                    ₱{item.price} · {item.duration_minutes} min
+                                </Text>
+                            </Card>
+                        </TouchableOpacity>
+                    )}
+                />
+            )}
         </>
     );
 }
@@ -102,7 +122,7 @@ export function SelectStaff({
     route,
     navigation
 }) {
-    const [staff, setStaff] = useState([]);
+    const [staff, setStaff] = useState(null);
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
@@ -113,7 +133,10 @@ export function SelectStaff({
                 }
             })
             .then(r => setStaff(r.data))
-            .catch(() => setFailed(true));
+            .catch(() => {
+                setStaff([]);
+                setFailed(true);
+            });
     }, []);
 
     return (
@@ -122,16 +145,24 @@ export function SelectStaff({
                 Select Staff
             </Text>
 
-            {staff.length === 0 && (
+            {failed && (
                 <Text style={styles.text}>
-                    {failed
-                        ? 'Unable to load staff. Pull back and try again.'
-                        : 'No staff currently perform this service.'}
+                    Unable to load staff. Pull back and try again.
                 </Text>
             )}
 
+            {staff !== null && staff.length === 0 && !failed && (
+                <Text style={styles.text}>
+                    No staff currently perform this service.
+                </Text>
+            )}
+
+            {staff === null && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
             <FlatList
-                data={staff}
+                data={staff || []}
                 renderItem={({ item }) => (
                     <TouchableOpacity
                         onPress={() =>
@@ -214,9 +245,13 @@ export function SelectTime({
         date
     } = route.params;
 
-    const [slots, setSlots] = useState([]);
+    const [slots, setSlots] = useState(null);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
+        setSlots(null);
+        setFailed(false);
+
         api
             .get('/appointments/availability', {
                 params: {
@@ -226,12 +261,10 @@ export function SelectTime({
                 }
             })
             .then(r => setSlots(r.data.slots))
-            .catch(() =>
-                Alert.alert(
-                    'No availability',
-                    'Please choose another date or staff member.'
-                )
-            );
+            .catch(() => {
+                setSlots([]);
+                setFailed(true);
+            });
     }, []);
 
     return (
@@ -240,8 +273,25 @@ export function SelectTime({
                 Select Time
             </Text>
 
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load available times for this day.
+                </Text>
+            )}
+
+            {slots === null && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
+            {slots !== null && slots.length === 0 && !failed && (
+                <Text style={styles.text}>
+                    No open slots for this day. Choose another date
+                    or staff member.
+                </Text>
+            )}
+
             <FlatList
-                data={slots}
+                data={slots || []}
                 numColumns={3}
                 renderItem={({ item }) => (
                     <TouchableOpacity
@@ -284,10 +334,12 @@ export function Reschedule({
     const [slots, setSlots] = useState([]);
     const [time, setTime] = useState(null);
     const [failed, setFailed] = useState(false);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         setTime(null);
         setFailed(false);
+        setLoading(true);
 
         api
             .get('/appointments/availability', {
@@ -298,7 +350,8 @@ export function Reschedule({
                 }
             })
             .then(r => setSlots(r.data.slots))
-            .catch(() => setFailed(true));
+            .catch(() => setFailed(true))
+            .finally(() => setLoading(false));
     }, [date]);
 
     const save = async () => {
@@ -346,6 +399,16 @@ export function Reschedule({
             {failed && (
                 <Text style={styles.text}>
                     No availability for this day.
+                </Text>
+            )}
+
+            {loading && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
+            {!loading && !failed && slots.length === 0 && (
+                <Text style={styles.text}>
+                    No open slots for this day.
                 </Text>
             )}
 

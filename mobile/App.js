@@ -37,6 +37,7 @@ import {
     AppointmentDetails,
     EditProfile,
     ChangePassword,
+    Notifications,
     Simple
 } from './screens/MainScreens';
 
@@ -122,7 +123,7 @@ function Root() {
                         ['Edit Profile', EditProfile],
                         ['Change Password', ChangePassword],
                         ['Appointment History', Simple],
-                        ['Notifications', Simple],
+                        ['Notifications', Notifications],
                         ['Settings', Simple]
                     ].map(([n, C]) => (
                         <S.Screen

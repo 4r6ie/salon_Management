@@ -51,16 +51,16 @@ Frontend (dedicated pages replacing the read-only generic list):
 
 > Verification: Android JS bundle exports cleanly (733 modules); full flow (capable-staff → availability → create → details → reschedule → cancel) exercised against the live backend; `POST /auth/change-password` verified incl. wrong-password 401. Details in [[01 - Current Status]].
 
-## Phase 3 — Business logic & polish
+## Phase 3 — Business logic & polish ✅ DONE (2026-08-12)
 
-- [ ] Business hours config (table + admin Settings UI), closed days, staff leave.
-- [ ] Commission report (uses `staff.commission_rate` + sales).
-- [ ] Email/notification on booking/status change.
-- [ ] Rate limiting (`express-rate-limit`) on login/register.
-- [ ] Pagination + server-side search for large tables.
-- [ ] Audit: `performed_by_user_id` everywhere; audit log for destructive ops.
-- [ ] Error toasts in web instead of `alert()`.
-- [ ] Loading/empty/error states in mobile.
+- [x] Business hours config (`settings` table + admin Settings UI), closed days, staff leave (admin Settings page).
+- [x] Commission report (`GET /api/reports/commission`, admin Reports page).
+- [x] Email/notification on booking/status change — in-app notifications table + admin bell + mobile Notifications screen (email deferred to Phase 4 with an SMTP service).
+- [x] Rate limiting (`express-rate-limit`) on login/register — global `apiLimiter`.
+- [x] Pagination + server-side search for large tables (`utils/pagination.js`).
+- [x] Audit: `performed_by_user_id` populated; `audit_log` for destructive ops + `GET /api/audit`.
+- [x] Error toasts in web instead of `alert()`.
+- [x] Loading/empty/error states in mobile (Services, SelectStaff, SelectTime, Reschedule, Appointments, Notifications).
 
 ## Phase 4 — Production readiness
 

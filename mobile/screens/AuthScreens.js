@@ -55,7 +55,11 @@ export function Login({ navigation }) {
         'password'
     );
 
+    const [busy, setBusy] = useState(false);
+
     const go = async () => {
+        setBusy(true);
+
         try {
             await signIn({
                 email,
@@ -67,6 +71,8 @@ export function Login({ navigation }) {
                 e.response?.data?.message ||
                     'Please try again'
             );
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -92,6 +98,7 @@ export function Login({ navigation }) {
 
             <Button
                 title="Login"
+                disabled={busy}
                 onPress={go}
             />
 
@@ -128,11 +135,27 @@ export function Register() {
         password: ''
     });
 
+    const [busy, setBusy] = useState(false);
+
     const set = k => v =>
         setForm({
             ...form,
             [k]: v
         });
+
+    const submit = () => {
+        setBusy(true);
+
+        signIn(form, 'register')
+            .catch(e =>
+                Alert.alert(
+                    'Registration failed',
+                    e.response?.data?.message ||
+                        'Check your details'
+                )
+            )
+            .finally(() => setBusy(false));
+    };
 
     return (
         <>
@@ -160,15 +183,8 @@ export function Register() {
 
             <Button
                 title="Register"
-                onPress={() =>
-                    signIn(form, 'register').catch(e =>
-                        Alert.alert(
-                            'Registration failed',
-                            e.response?.data?.message ||
-                                'Check your details'
-                        )
-                    )
-                }
+                disabled={busy}
+                onPress={submit}
             />
         </>
     );

@@ -1,9 +1,9 @@
 # Current Status
 
 > Snapshot: 2026-08-12 — verified against the running Docker stack.
-> **UPDATE (2026-08-12): Phase 0 (bugs), Phase 1 (admin workflows), Phase 2 (mobile) complete & verified. See below.**
+> **UPDATE (2026-08-12): Phase 0–2 complete; Phase 3 backend + admin/mobile UI done (see below). Remaining Phase 4 is production readiness.**
 
-**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phases 0–2 done; remaining work is Phase 3–4 in [[02 - Roadmap]].
+**Verdict:** solid foundation (good schema, transactional business logic, working booking flow) but **not production-ready**. Phases 0–3 done; remaining work is Phase 4 in [[02 - Roadmap]].
 
 ---
 
@@ -42,6 +42,27 @@
 - `Button`/`Card` gained `disabled`/`style` props.
 
 > Verification: Android bundle exports cleanly (733 modules). Full customer flow exercised against the live backend: capable-staff filter → availability slots → create appointment → GET details → reschedule → cancel — all passed.
+
+---
+
+## ✅ Phase 3 — business logic & polish (completed, code-verified)
+
+> Backend shipped in commit `a081f81`; admin + mobile UI shipped as the follow-up. Frontend Vite production build passes (898 modules); Android bundle exports cleanly (734 modules). Not yet smoke-tested against the live Docker stack.
+
+- **Business settings backend** — `settings` KV table (migration `002_phase3.sql`), `GET/PATCH /api/settings` (ADMIN) + `GET /api/settings/public`; `business_hours` (open/close/slot/closed weekdays) and `closed_dates` defaults seeded.
+- **Appointment slots honour settings** — `available()`, `create()`, `reschedule()` read business hours, closed weekdays, and **closed dates**; staff on leave are excluded from availability and booking.
+- **Staff leave** — `staff_leaves` table + `GET/POST/DELETE /api/staff-leaves` (ADMIN), audited (`LEAVE_CREATE` / `LEAVE_DELETE`).
+- **Admin Settings page** (`frontend/src/pages/Settings.jsx`) — edit business hours, toggle closed weekdays, add/remove closed dates, manage staff leave.
+- **Commission report** — `GET /api/reports/commission?from=&to=` (per-staff sales, service revenue, commission from `staff.commission_rate`) + totals.
+- **Admin Reports page** (`frontend/src/pages/Reports.jsx`) — date range picker, KPI cards, per-staff commission table. `App.jsx` now maps **Reports** to the real page (was Dashboard).
+- **In-app notifications** — `notifications` table + `GET/PATCH /api/notifications` (list, unread-count, mark read/all). Created on appointment **book / reschedule / status change** (`appointmentController.js`).
+- **Admin notification bell** — header bell in `Layout.jsx` with unread badge, drop-down panel, mark-all-read, tap-to-read.
+- **Mobile Notifications screen** — replaces the `Simple` placeholder (`MainScreens.js`), wired into the app stack.
+- **Rate limiting** — `apiLimiter` (`express-rate-limit`) applied globally in `app.js` (`trust proxy` for Nginx).
+- **Pagination + server-side search** — `utils/pagination.js` (`parsePagination`/`sendRows`/`countQuery`/`like`) wired into appointments, sales, inventory, payments, users, resources, audit, notifications (legacy array response kept for mobile when no `?page/limit/search`).
+- **Audit trail** — `audit_log` table + `AuditService` + `GET /api/audit` (ADMIN). Logged: appointment status/reschedule, sales void/refund, inventory adjust, payment status, staff leave, user admin actions. `performed_by_user_id` already populated on `inventory_transactions`.
+- **Web error toasts** — all `alert()` calls replaced with the `Toast` system (`Toast.jsx` + `useToast`).
+- **Mobile states** — loading / empty / error states added to Services, SelectStaff, SelectTime, Reschedule, My Appointments, Notifications; Login/Register buttons disable while busy.
 
 ---
 
@@ -86,31 +107,32 @@ Frontend (dedicated pages replace the read-only generic lists; 23/23 UI smoke te
 ### Backend
 | Gap | Detail | Where |
 | --- | ------ | ----- |
-| No business hours / settings | Slot generation hardcoded 09:00–18:00, no closed days, no holiday/leave config. | `appointmentController.js` |
-| No password reset / email | Forgot Password screen is a stub; no email service. | — |
+| ~~No business hours / settings~~ | ✅ Done — `settings` KV store + business rules wired into slot generation/booking. | `appointmentController.js`, `services/settings.js` |
+| No password reset / email | Forgot Password screen is a stub; no email service (in-app notifications cover status updates). | — |
 | No tests / lint | No test framework, no lint script in any package.json (manual smoke scripts used). | — |
-| No pagination/search | Large tables returned in full. | — |
+| ~~No pagination/search~~ | ✅ Done — `utils/pagination.js` wired into all list routes. | — |
 
 ### Frontend (admin)
 | Gap | Detail |
 | --- | ------ |
-| Reports = Dashboard | `App.jsx` maps "Reports" to the same component. |
+| ~~Reports = Dashboard~~ | ✅ Done — real Reports page with the commission report. |
 | No delete UI | Backend DELETE exists; only edit/status actions wired. |
-| Settings placeholder | Static text only. |
+| ~~Settings placeholder~~ | ✅ Done — Settings page (business hours, closed dates, staff leave). |
 | Hardcoded identity | "Admin"/"Administrator"/"A" avatar in Dashboard/Layout. |
 
 ### Mobile
 | Gap | Detail |
 | --- | ------ |
-| Placeholders | Appointment History, Notifications, Settings = `Simple` (History could reuse the Appointments list; Notifications needs a backend). |
+| ~~Notifications placeholder~~ | ✅ Done — real Notifications screen wired to `/api/notifications`. |
+| Placeholders | Appointment History, Settings = `Simple`. |
 | Forgot password stub | No real flow (needs backend email/OTP). |
-| Loading/empty states | Some screens; error toasts use `Alert` throughout. |
+| ~~Loading/empty states~~ | ✅ Done — loading/empty/error states across booking, appointments, notifications. |
 
 ### Security / hardening (nice-to-have)
-- Rate limit on login.
+- ✅ Rate limit on login — global `apiLimiter`.
 - Real `JWT_SECRET` + strong DB passwords for production.
 - `CORS_ORIGIN` restricted (not `*`) for production.
-- Token expiry handling on the web app (auto-redirect to login on 401).
+- ✅ Token expiry handling — 401 with a stored token auto-logs out to the login screen (`api.js` interceptor).
 
 ---
 
