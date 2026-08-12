@@ -23,7 +23,7 @@ export default function Login({ onLogin, onRegister, successMessage = '', initia
     return (
         <main className="grid min-h-screen place-items-center bg-[#181817] p-5">
             <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-                <div className="mb-8 text-center"><div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-[#c9a227] font-serif text-2xl">L</div><p className="font-serif text-3xl tracking-wide">LUXE</p><p className="text-[10px] tracking-[.3em] text-zinc-400">SALON ADMINISTRATION</p></div>
+                <div className="mb-8 text-center"><img src="/nam-logo.png" alt="NAM Salon Studio" className="mx-auto mb-3 h-20 w-20 rounded-full object-cover" /><p className="font-serif text-3xl tracking-wide">NAM</p><p className="text-[10px] tracking-[.3em] text-zinc-400">SALON STUDIO</p></div>
                 <label className="mb-4 block text-sm text-zinc-600">Email<input value={email} onChange={event => setEmail(event.target.value)} type="email" required className="mt-1" /></label>
                 <label className="mb-5 block text-sm text-zinc-600">Password<input value={password} onChange={event => setPassword(event.target.value)} type="password" required className="mt-1" /></label>
                 <button disabled={submitting} className="w-full bg-[#c9a227] py-3 disabled:opacity-60">{submitting ? 'Signing in…' : 'Sign in to dashboard'}</button>

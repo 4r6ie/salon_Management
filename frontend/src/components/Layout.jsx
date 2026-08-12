@@ -30,13 +30,15 @@ export default function Layout({
                 }`}
             >
                 <div className="mb-10 flex items-center gap-3">
-                    <div className="grid h-10 w-10 place-items-center rounded-full bg-[#c9a227] text-xl text-black">
-                        L
-                    </div>
+                    <img
+                        src="/nam-logo.png"
+                        alt="NAM Salon Studio"
+                        className="h-10 w-10 rounded-full object-cover"
+                    />
 
                     <div>
                         <p className="font-serif text-xl tracking-wide text-[#e2c75e]">
-                            LUXE
+                            NAM
                         </p>
 
                         <p className="text-[10px] tracking-[.28em] text-zinc-400">

@@ -5,6 +5,7 @@ import {
 
 import {
     Alert,
+    Image,
     Text,
     TouchableOpacity
 } from 'react-native';
@@ -18,19 +19,28 @@ import {
 
 export function Splash() {
     return (
-        <Text
-            style={[
-                styles.page,
-                {
-                    paddingTop: 120,
+        <>
+            <Image
+                source={require('../assets/logo.png')}
+                style={{
+                    width: 140,
+                    height: 140,
+                    alignSelf: 'center',
+                    borderRadius: 70,
+                    marginTop: 100
+                }}
+            />
+
+            <Text
+                style={{
                     textAlign: 'center',
                     fontSize: 30,
                     color: '#C9A227'
-                }
-            ]}
-        >
-            LUXE SALON
-        </Text>
+                }}
+            >
+                NAM SALON STUDIO
+            </Text>
+        </>
     );
 }
 

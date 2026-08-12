@@ -8,6 +8,7 @@ import {
 import {
     Alert,
     FlatList,
+    Image,
     Text,
     TouchableOpacity
 } from 'react-native';
@@ -46,8 +47,24 @@ const prettyDate = value =>
 export function Home({ navigation }) {
     return (
         <>
-            <Text style={styles.title}>
-                LUXE SALON
+            <Image
+                source={require('../assets/logo.png')}
+                style={{
+                    width: 120,
+                    height: 120,
+                    alignSelf: 'center',
+                    borderRadius: 60,
+                    marginBottom: 16
+                }}
+            />
+
+            <Text
+                style={[
+                    styles.title,
+                    { textAlign: 'center' }
+                ]}
+            >
+                NAM SALON STUDIO
             </Text>
 
             <Text style={styles.text}>
