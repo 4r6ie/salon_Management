@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { Modal } from './ui';
+import api from '../services/api';
+import { Modal, fmtDateTime } from './ui';
 
 const nav = [
     ['Dashboard', '⌘'],
@@ -24,6 +25,49 @@ export default function Layout({
 }) {
     const [open, setOpen] = useState(false);
     const [logoOpen, setLogoOpen] = useState(false);
+
+    const [unread, setUnread] = useState(0);
+    const [items, setItems] = useState([]);
+    const [notifOpen, setNotifOpen] = useState(false);
+
+    const loadUnread = () => {
+        api.get('/notifications/unread-count')
+            .then(r => setUnread(r.data.count ?? r.data))
+            .catch(() => setUnread(0));
+    };
+
+    const loadItems = () => {
+        api.get('/notifications?limit=30')
+            .then(r => {
+                setItems(r.data.rows || r.data || []);
+                loadUnread();
+            })
+            .catch(() => setItems([]));
+    };
+
+    useEffect(() => {
+        loadUnread();
+        const t = setInterval(loadUnread, 60000);
+        return () => clearInterval(t);
+    }, []);
+
+    const openNotifs = () => {
+        setNotifOpen(!notifOpen);
+        if (!notifOpen) loadItems();
+    };
+
+    const markAll = async () => {
+        await api.patch('/notifications/read-all');
+        setUnread(0);
+        loadItems();
+    };
+
+    const markOne = async n => {
+        if (!n.read_at) {
+            await api.patch(`/notifications/${n.id}/read`);
+            loadItems();
+        }
+    };
 
     return (
         <div className="min-h-screen bg-[#f7f5f0] text-zinc-900">
@@ -121,6 +165,79 @@ export default function Layout({
                         <span className="hidden text-sm text-zinc-500 sm:block">
                             Administrator
                         </span>
+
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={openNotifs}
+                                className="grid h-10 w-10 place-items-center rounded-full bg-stone-100 text-lg hover:bg-stone-200"
+                            >
+                                🔔
+
+                                {unread > 0 && (
+                                    <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                                        {unread}
+                                    </span>
+                                )}
+                            </button>
+
+                            {notifOpen && (
+                                <div className="absolute right-0 top-12 z-50 w-80 overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl">
+                                    <div className="flex items-center justify-between border-b px-4 py-3">
+                                        <p className="font-serif text-lg">
+                                            Notifications
+                                        </p>
+
+                                        <button
+                                            type="button"
+                                            onClick={markAll}
+                                            className="text-xs font-semibold text-[#9a7510] hover:underline"
+                                        >
+                                            Mark all read
+                                        </button>
+                                    </div>
+
+                                    <div className="max-h-96 overflow-auto">
+                                        {items.map(n => (
+                                            <button
+                                                type="button"
+                                                key={n.id}
+                                                onClick={() =>
+                                                    markOne(n)
+                                                }
+                                                className={`block w-full border-b px-4 py-3 text-left last:border-0 hover:bg-stone-50 ${
+                                                    n.read_at
+                                                        ? 'opacity-60'
+                                                        : 'bg-amber-50'
+                                                }`}
+                                            >
+                                                <p className="text-sm font-semibold">
+                                                    {n.title}
+                                                </p>
+
+                                                {n.body && (
+                                                    <p className="mt-0.5 text-xs text-zinc-500">
+                                                        {n.body}
+                                                    </p>
+                                                )}
+
+                                                <p className="mt-1 text-[10px] uppercase tracking-wide text-zinc-400">
+                                                    {fmtDateTime(
+                                                        n.created_at
+                                                    )}
+                                                </p>
+                                            </button>
+                                        ))}
+
+                                        {!items.length && (
+                                            <p className="p-6 text-center text-sm text-zinc-400">
+                                                No notifications.
+                                            </p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
 
                         <div className="grid h-10 w-10 place-items-center rounded-full bg-stone-200 font-semibold">
                             A

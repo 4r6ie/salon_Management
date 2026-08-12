@@ -11,6 +11,8 @@ import Inventory from './pages/Inventory';
 import Sales from './pages/Sales';
 import Payments from './pages/Payments';
 import Resource from './pages/Resource';
+import Settings from './pages/Settings';
+import Reports from './pages/Reports';
 
 export default function App() {
     const [auth, setAuth] = useState(
@@ -54,12 +56,16 @@ export default function App() {
                 setAuth(null);
             }}
         >
-            {page === 'Dashboard' || page === 'Reports' ? (
+            {page === 'Dashboard' ? (
                 <Dashboard
                     onNewAppointment={() =>
                         setPage('Appointments')
                     }
                 />
+            ) : page === 'Reports' ? (
+                <Reports />
+            ) : page === 'Settings' ? (
+                <Settings />
             ) : page === 'Appointments' ? (
                 <Appointments />
             ) : page === 'Customers' ? (
