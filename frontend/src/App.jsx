@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import Layout from './components/Layout';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import Dashboard from './pages/Dashboard';
+import Resource from './pages/Resource';
+
+export default function App() {
+    const [auth, setAuth] = useState(
+        () => localStorage.getItem('token')
+    );
+
+    const [page, setPage] = useState('Dashboard');
+    const [authPage, setAuthPage] = useState('login');
+    const [loginEmail, setLoginEmail] = useState('admin@salon.local');
+    const [registrationMessage, setRegistrationMessage] = useState('');
+
+    if (!auth) {
+        if (authPage === 'register') return <Register onBackToLogin={(email, message) => { setLoginEmail(email || 'admin@salon.local'); setRegistrationMessage(message || ''); setAuthPage('login'); }} />;
+        return (
+            <Login initialEmail={loginEmail} successMessage={registrationMessage} onRegister={() => { setRegistrationMessage(''); setAuthPage('register'); }} onLogin={d => {
+                    localStorage.setItem('token', d.token);
+                    setAuth(d.token);
+                }}
+            />
+        );
+    }
+
+    return (
+        <Layout
+            page={page}
+            setPage={setPage}
+            onLogout={() => {
+                localStorage.removeItem('token');
+                setAuth(null);
+            }}
+        >
+            {page === 'Dashboard' || page === 'Reports' ? (
+                <Dashboard />
+            ) : (
+                <Resource page={page} />
+            )}
+        </Layout>
+    );
+}

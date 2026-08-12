@@ -1,0 +1,36 @@
+import { useState } from 'react';
+import api from '../services/api';
+
+export default function Login({ onLogin, onRegister, successMessage = '', initialEmail = 'admin@salon.local' }) {
+    const [email, setEmail] = useState(initialEmail);
+    const [password, setPassword] = useState('password');
+    const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+
+    const submit = async event => {
+        event.preventDefault();
+        setError('');
+        setSubmitting(true);
+        try {
+            const { data } = await api.post('/auth/login', { email, password });
+            if (data.user.role !== 'ADMIN') throw Error('Administrator access required');
+            onLogin(data);
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || requestError.message);
+        } finally { setSubmitting(false); }
+    };
+
+    return (
+        <main className="grid min-h-screen place-items-center bg-[#181817] p-5">
+            <form onSubmit={submit} className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
+                <div className="mb-8 text-center"><div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-[#c9a227] font-serif text-2xl">L</div><p className="font-serif text-3xl tracking-wide">LUXE</p><p className="text-[10px] tracking-[.3em] text-zinc-400">SALON ADMINISTRATION</p></div>
+                <label className="mb-4 block text-sm text-zinc-600">Email<input value={email} onChange={event => setEmail(event.target.value)} type="email" required className="mt-1" /></label>
+                <label className="mb-5 block text-sm text-zinc-600">Password<input value={password} onChange={event => setPassword(event.target.value)} type="password" required className="mt-1" /></label>
+                <button disabled={submitting} className="w-full bg-[#c9a227] py-3 disabled:opacity-60">{submitting ? 'Signing in…' : 'Sign in to dashboard'}</button>
+                {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
+                {successMessage && <p role="status" className="mt-3 text-sm text-emerald-700">{successMessage}</p>}
+                <p className="mt-6 text-center text-sm text-zinc-500">New customer? <button type="button" onClick={onRegister} className="bg-transparent p-0 text-[#9c7b08] underline">Create an account</button></p>
+            </form>
+        </main>
+    );
+}

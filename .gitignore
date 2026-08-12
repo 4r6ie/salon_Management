@@ -1,0 +1,17 @@
+# Environment files may contain credentials and secrets.
+.env
+.env.*
+!.env.example
+
+# Dependencies and local tooling
+node_modules/
+npm-debug.log*
+
+# Expo / React Native build artifacts
+.expo/
+dist/
+build/
+
+# Local database backups
+*.sql.gz
+*.dump

@@ -1,0 +1,1 @@
+@tailwind base;@tailwind components;@tailwind utilities;body{@apply bg-zinc-100 text-zinc-900}input,select{@apply border rounded px-3 py-2 w-full}button{@apply rounded px-4 py-2 font-medium}table{@apply w-full text-sm}th{@apply text-left p-3 bg-zinc-100}td{@apply p-3 border-t}
