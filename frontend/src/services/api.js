@@ -15,6 +15,7 @@ api.interceptors.response.use(
   e => {
     if (e.response?.status === 401 && localStorage.getItem('token')) {
       localStorage.removeItem('token');
+      localStorage.removeItem('user');
       window.dispatchEvent(new Event('auth:expired'));
     }
     return Promise.reject(e);

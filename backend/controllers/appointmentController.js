@@ -181,6 +181,10 @@ export async function available(req, res) {
 
     const rules = await businessRules();
 
+    if (v.date < toLocalDate(new Date())) {
+        return res.json({ durationMinutes: service.duration_minutes, slots: [] });
+    }
+
     if (isClosedOn(v.date, rules)) {
         return res.json({ durationMinutes: service.duration_minutes, slots: [] });
     }

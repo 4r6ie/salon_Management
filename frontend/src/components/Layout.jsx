@@ -3,26 +3,61 @@ import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { Modal, fmtDateTime } from './ui';
 
-const nav = [
-    ['Dashboard', '⌘'],
-    ['Appointments', '◷'],
-    ['Customers', '♙'],
-    ['Staff', '♧'],
-    ['Services', '✦'],
-    ['Products', '▣'],
-    ['Inventory', '⇄'],
-    ['Sales', '◈'],
-    ['Payments', '¤'],
-    ['Reports', '▥'],
-    ['Settings', '⚙']
-];
+const navByRole = {
+    ADMIN: [
+        ['Dashboard', '⌘'],
+        ['Appointments', '◷'],
+        ['Customers', '♙'],
+        ['Staff', '♧'],
+        ['Services', '✦'],
+        ['Products', '▣'],
+        ['Inventory', '⇄'],
+        ['Sales', '◈'],
+        ['Payments', '¤'],
+        ['Reports', '▥'],
+        ['Settings', '⚙']
+    ],
+    MANAGER: [
+        ['Dashboard', '⌘'],
+        ['Appointments', '◷'],
+        ['Customers', '♙'],
+        ['Services', '✦'],
+        ['Products', '▣'],
+        ['Inventory', '⇄'],
+        ['Sales', '◈'],
+        ['Payments', '¤'],
+        ['Reports', '▥']
+    ],
+    STAFF: [
+        ['Dashboard', '⌘'],
+        ['Appointments', '◷'],
+        ['Customers', '♙'],
+        ['Inventory', '⇄'],
+        ['Sales', '◈'],
+        ['Payments', '¤']
+    ]
+};
+
+const roleLabel = {
+    ADMIN: 'Administrator',
+    MANAGER: 'Manager',
+    STAFF: 'Staff'
+};
 
 export default function Layout({
     page,
     setPage,
+    user,
     onLogout,
     children
 }) {
+    const role = user?.role || 'STAFF';
+    const nav = navByRole[role] || navByRole.STAFF;
+    const userName = user
+        ? `${user.first_name} ${user.last_name}`
+        : 'User';
+    const initial = user?.first_name?.[0] || 'U';
+
     const [open, setOpen] = useState(false);
     const [logoOpen, setLogoOpen] = useState(false);
 
@@ -163,7 +198,7 @@ export default function Layout({
 
                     <div className="flex items-center gap-3">
                         <span className="hidden text-sm text-zinc-500 sm:block">
-                            Administrator
+                            {userName} · {roleLabel[role]}
                         </span>
 
                         <div className="relative">
@@ -240,7 +275,7 @@ export default function Layout({
                         </div>
 
                         <div className="grid h-10 w-10 place-items-center rounded-full bg-stone-200 font-semibold">
-                            A
+                            {initial}
                         </div>
                     </div>
                 </header>

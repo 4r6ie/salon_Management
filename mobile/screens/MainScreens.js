@@ -685,6 +685,213 @@ export function Notifications() {
     );
 }
 
+export function AppointmentHistory({ navigation }) {
+    const [items, setItems] = useState(null);
+    const [failed, setFailed] = useState(false);
+
+    useFocusEffect(
+        useCallback(() => {
+            let active = true;
+
+            setFailed(false);
+
+            api
+                .get('/appointments')
+                .then(r => {
+                    if (!active) return;
+
+                    setItems(
+                        (r.data || []).filter(a =>
+                            [
+                                'COMPLETED',
+                                'CANCELLED',
+                                'NO_SHOW'
+                            ].includes(a.status)
+                        )
+                    );
+                })
+                .catch(() => {
+                    if (active) {
+                        setItems([]);
+                        setFailed(true);
+                    }
+                });
+
+            return () => {
+                active = false;
+            };
+        }, [])
+    );
+
+    return (
+        <>
+            <Text style={styles.title}>
+                Appointment History
+            </Text>
+
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load your history.
+                </Text>
+            )}
+
+            {items === null && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
+            {items !== null &&
+                items.length === 0 &&
+                !failed && (
+                    <Text style={styles.text}>
+                        No past appointments yet.
+                    </Text>
+                )}
+
+            <FlatList
+                data={items || []}
+                renderItem={({ item }) => (
+                    <TouchableOpacity
+                        onPress={() =>
+                            navigation.navigate(
+                                'Appointment Details',
+                                { id: item.id }
+                            )
+                        }
+                    >
+                        <Card>
+                            <Text style={styles.text}>
+                                {item.service_name} ·{' '}
+                                <Text
+                                    style={{
+                                        color:
+                                            STATUS_COLORS[
+                                                item.status
+                                            ] || '#ddd'
+                                    }}
+                                >
+                                    {item.status}
+                                </Text>
+                            </Text>
+
+                            <Text style={styles.text}>
+                                {item.staff_name} ·{' '}
+                                {prettyDate(item.starts_at)}
+                            </Text>
+                        </Card>
+                    </TouchableOpacity>
+                )}
+            />
+        </>
+    );
+}
+
+const WEEKDAYS = [
+    'Sunday',
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday'
+];
+
+export function SettingsScreen() {
+    const [info, setInfo] = useState(null);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+
+        api
+            .get('/settings/public')
+            .then(r => {
+                if (active) setInfo(r.data);
+            })
+            .catch(() => {
+                if (active) setFailed(true);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    return (
+        <>
+            <Text style={styles.title}>Settings</Text>
+
+            {failed && (
+                <Text style={styles.text}>
+                    Could not load salon information.
+                </Text>
+            )}
+
+            {!info && !failed && (
+                <Text style={styles.text}>Loading…</Text>
+            )}
+
+            {info && (
+                <>
+                    <Text style={[styles.text, { fontWeight: '700' }]}>
+                        Business hours
+                    </Text>
+
+                    <Card>
+                        <Text style={styles.text}>
+                            {info.businessHours?.open} –{' '}
+                            {info.businessHours?.close}
+                        </Text>
+
+                        <Text style={styles.text}>
+                            {info.businessHours?.slotMinutes} minute
+                            slots
+                        </Text>
+                    </Card>
+
+                    <Text style={[styles.text, { fontWeight: '700' }]}>
+                        Closed days
+                    </Text>
+
+                    <Card>
+                        <Text style={styles.text}>
+                            {(info.businessHours?.closedWeekdays || [])
+                                .map(d => WEEKDAYS[d] || `Day ${d}`)
+                                .join(', ') || 'None'}
+                        </Text>
+
+                        {(info.closedDates || []).length > 0 && (
+                            <Text style={styles.text}>
+                                Special closures:{' '}
+                                {(info.closedDates || []).join(', ')}
+                            </Text>
+                        )}
+
+                        {(info.closedDates || []).length === 0 && (
+                            <Text style={styles.text}>
+                                No special closures.
+                            </Text>
+                        )}
+                    </Card>
+
+                    <Text style={[styles.text, { fontWeight: '700' }]}>
+                        About
+                    </Text>
+
+                    <Card>
+                        <Text style={styles.text}>
+                            NAM Salon Studio
+                        </Text>
+
+                        <Text style={styles.text}>
+                            Version 1.0.0
+                        </Text>
+                    </Card>
+                </>
+            )}
+        </>
+    );
+}
+
 export const Simple = ({ route }) => (
     <>
         <Text style={styles.title}>

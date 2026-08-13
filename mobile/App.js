@@ -39,7 +39,8 @@ import {
     EditProfile,
     ChangePassword,
     Notifications,
-    Simple
+    AppointmentHistory,
+    SettingsScreen
 } from './screens/MainScreens';
 
 const S = createNativeStackNavigator();
@@ -123,9 +124,9 @@ function Root() {
                         ['Appointment Details', AppointmentDetails],
                         ['Edit Profile', EditProfile],
                         ['Change Password', ChangePassword],
-                        ['Appointment History', Simple],
+                        ['Appointment History', AppointmentHistory],
                         ['Notifications', Notifications],
-                        ['Settings', Simple]
+                        ['Settings', SettingsScreen]
                     ].map(([n, C]) => (
                         <S.Screen
                             key={n}

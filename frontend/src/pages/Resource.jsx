@@ -182,6 +182,8 @@ export default function Resource({ page }) {
     const [err, setErr] = useState('');
     const [query, setQuery] = useState('');
     const [modal, setModal] = useState(null);
+    const [deleting, setDeleting] = useState(null);
+    const [busy, setBusy] = useState(false);
 
     const path = map[page];
 
@@ -201,6 +203,27 @@ export default function Resource({ page }) {
             );
 
     useEffect(load, [path]);
+
+    const { toast } = useToast();
+
+    const remove = async () => {
+        setBusy(true);
+
+        try {
+            await api.delete(`/${path}/${deleting.id}`);
+            toast(`${page.slice(0, -1)} deleted`, 'success');
+            setDeleting(null);
+            load();
+        } catch (e) {
+            toast(
+                e.response?.data?.message ||
+                    'Unable to delete this record — it may be in use',
+                'error'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const cols = useMemo(
         () =>
@@ -325,14 +348,25 @@ export default function Resource({ page }) {
 
                                         {canEdit && (
                                             <td>
-                                                <button
-                                                    onClick={() =>
-                                                        setModal(r)
-                                                    }
-                                                    className="text-sm text-[#9a7510] hover:underline"
-                                                >
-                                                    Edit
-                                                </button>
+                                                <div className="flex gap-3">
+                                                    <button
+                                                        onClick={() =>
+                                                            setModal(r)
+                                                        }
+                                                        className="text-sm text-[#9a7510] hover:underline"
+                                                    >
+                                                        Edit
+                                                    </button>
+
+                                                    <button
+                                                        onClick={() =>
+                                                            setDeleting(r)
+                                                        }
+                                                        className="text-sm text-red-600 hover:underline"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </div>
                                             </td>
                                         )}
                                     </tr>
@@ -359,6 +393,42 @@ export default function Resource({ page }) {
                         load();
                     }}
                 />
+            )}
+
+            {deleting && (
+                <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+                    <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+                        <h3 className="font-serif text-2xl">
+                            Delete {page.slice(0, -1)}?
+                        </h3>
+
+                        <p className="mt-2 text-sm text-zinc-500">
+                            “{deleting.name || deleting.sku || deleting.id}”
+                            will be permanently removed. Appointments or
+                            past sales that reference it cannot be deleted.
+                        </p>
+
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button
+                                type="button"
+                                className="border px-4 py-2"
+                                onClick={() => setDeleting(null)}
+                                disabled={busy}
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={remove}
+                                className="bg-red-600 px-4 py-2 text-white disabled:opacity-60"
+                            >
+                                {busy ? 'Deleting…' : 'Delete'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </>
     );

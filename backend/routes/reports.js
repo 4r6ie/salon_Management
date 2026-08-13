@@ -46,6 +46,73 @@ r.get(
     })
 );
 
+// Personalized dashboard for a signed-in STAFF / MANAGER user.
+r.get(
+    '/my-dashboard',
+    ah(async (req, res) => {
+        const [[staff]] = await db.query(
+            'SELECT id, commission_rate FROM staff WHERE user_id=?',
+            [req.user.id]
+        );
+
+        if (!staff) {
+            return res.json({
+                staffId: null,
+                commissionRate: 0,
+                stats: {},
+                schedule: [],
+                weekly: []
+            });
+        }
+
+        const [[stats]] = await db.query(
+            `SELECT
+                (SELECT COUNT(*) FROM appointments WHERE staff_id=? AND DATE(starts_at)=CURDATE()) todayAppointments,
+                (SELECT COUNT(*) FROM appointments WHERE staff_id=? AND status='COMPLETED' AND DATE(starts_at)=CURDATE()) completedAppointments,
+                (SELECT COUNT(*) FROM appointments WHERE staff_id=? AND status='IN_PROGRESS' AND DATE(starts_at)=CURDATE()) inProgressAppointments,
+                (SELECT COUNT(*) FROM appointments WHERE staff_id=? AND status='PENDING' AND DATE(starts_at)=CURDATE()) pendingAppointments,
+                (SELECT COALESCE(SUM(total_amount),0) FROM sales WHERE status='COMPLETED' AND staff_id=? AND DATE(completed_at)=CURDATE()) todaySales,
+                (SELECT COALESCE(SUM(total_amount),0) FROM sales WHERE status='COMPLETED' AND staff_id=? AND DATE_FORMAT(completed_at,'%Y-%m')=DATE_FORMAT(CURDATE(),'%Y-%m')) monthlySales`,
+            [staff.id, staff.id, staff.id, staff.id, staff.id, staff.id]
+        );
+
+        const [schedule] = await db.query(
+            `SELECT a.id, a.appointment_number, a.starts_at, a.status,
+                    s.name AS service_name,
+                    CONCAT(u.first_name,' ',u.last_name) AS customer_name
+             FROM appointments a
+             JOIN customers c ON c.id=a.customer_id
+             JOIN users u ON u.id=c.user_id
+             JOIN services s ON s.id=a.service_id
+             WHERE a.staff_id=? AND DATE(a.starts_at)=CURDATE()
+             ORDER BY a.starts_at`,
+            [staff.id]
+        );
+
+        const [weekly] = await db.query(
+            `SELECT a.id, a.appointment_number, a.starts_at, a.status,
+                    s.name AS service_name,
+                    CONCAT(u.first_name,' ',u.last_name) AS customer_name
+             FROM appointments a
+             JOIN customers c ON c.id=a.customer_id
+             JOIN users u ON u.id=c.user_id
+             JOIN services s ON s.id=a.service_id
+             WHERE a.staff_id=? AND a.starts_at>=CURDATE() AND a.starts_at<CURDATE()+INTERVAL 7 DAY
+             ORDER BY a.starts_at
+             LIMIT 10`,
+            [staff.id]
+        );
+
+        res.json({
+            staffId: staff.id,
+            commissionRate: staff.commission_rate,
+            stats,
+            schedule,
+            weekly
+        });
+    })
+);
+
 // Commission report: service revenue per staff × commission_rate.
 r.get(
     '/commission',
