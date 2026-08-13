@@ -1,6 +1,6 @@
+import http from 'http';
 import db from './config/db.js';
 import env from './config/env.js';
-import bcrypt from 'bcrypt';
 import { SalonApplication } from './app.js';
 import createAuthRouter from './routes/auth.js';
 import createResourceRouter from './routes/resources.js';
@@ -15,6 +15,7 @@ import inventory from './routes/inventory.js';
 import payments from './routes/payments.js';
 import reports from './routes/reports.js';
 import staffServices from './routes/staffServices.js';
+import createDashboardRouter from './routes/dashboard.js';
 import { AuthController } from './controllers/authController.js';
 import { ResourceController, ResourceService } from './controllers/resourceController.js';
 import { UserService } from './services/users.js';
@@ -25,34 +26,8 @@ import { AuditController } from './controllers/auditController.js';
 import { StaffLeaveController } from './controllers/staffLeaveController.js';
 import { NotificationService } from './services/notifications.js';
 import { NotificationController } from './controllers/notificationController.js';
-
-/**
- * The dev seed file ships a plaintext password for the single seed user
- * (so the repo contains no hashes). On boot, find any password_hash that is
- * not already bcrypt (doesn't start with '$2') and replace it with a real hash.
- * This means: seed file = plaintext, database = hashed.
- */
-async function normalizeSeedPasswords() {
-    const [rows] = await db.query(
-        "SELECT id, password_hash FROM users WHERE password_hash NOT LIKE '$2%'"
-    );
-
-    for (const row of rows) {
-        const hash = await bcrypt.hash(
-            row.password_hash,
-            12
-        );
-
-        await db.query(
-            'UPDATE users SET password_hash=? WHERE id=?',
-            [hash, row.id]
-        );
-
-        console.log(
-            `normalizeSeedPasswords: hashed plaintext password for user #${row.id}`
-        );
-    }
-}
+import { seed } from './services/seeder.js';
+import { createSocketServer, emitToUser, emitToRole } from './socket.js';
 
 const userService = new UserService(db);
 const authController = new AuthController({ database: db, userService, jwtSecret: env.jwtSecret });
@@ -64,9 +39,9 @@ const staffLeaveController = new StaffLeaveController(db, auditService);
 const notificationController = new NotificationController(new NotificationService(db));
 
 (async () => {
-    await normalizeSeedPasswords();
+    await seed();
 
-    new SalonApplication({
+    const app = new SalonApplication({
         env,
         database: db,
         routers: {
@@ -85,9 +60,23 @@ const notificationController = new NotificationController(new NotificationServic
             '/api/settings': createSettingsRouter(settingsController),
             '/api/staff-leaves': createStaffLeavesRouter(staffLeaveController),
             '/api/notifications': createNotificationsRouter(notificationController),
-            '/api/audit': createAuditRouter(auditController)
+            '/api/audit': createAuditRouter(auditController),
+            '/api/dashboard': createDashboardRouter()
         }
-    }).listen();
+    });
+
+    const httpServer = http.createServer(app.express);
+    const io = createSocketServer(httpServer);
+
+    io.on('connection', (socket) => {
+        console.log(`User connected: ${socket.user.id} (${socket.user.role})`);
+    });
+
+    global.io = io;
+    global.emitToUser = emitToUser;
+    global.emitToRole = emitToRole;
+
+    httpServer.listen(env.port, () => console.log(`API listening on ${env.port}`));
 })().catch(error => {
     console.error('Backend failed to start:', error);
     process.exit(1);

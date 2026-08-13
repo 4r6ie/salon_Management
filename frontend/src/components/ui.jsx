@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 export const money = n =>
     `₱${Number(n || 0).toLocaleString('en-PH', {
         minimumFractionDigits: 2
@@ -143,3 +145,26 @@ export function SearchBar({
         </div>
     );
 }
+
+export const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+};
+
+export const useGreeting = () => {
+    const [greeting, setGreeting] = useState(getGreeting());
+    useEffect(() => {
+        const now = new Date();
+        const hour = now.getHours();
+        let nextChangeHour;
+        if (hour < 12) nextChangeHour = 12;
+        else if (hour < 17) nextChangeHour = 17;
+        else nextChangeHour = 24;
+        const msUntilChange = (nextChangeHour - hour) * 3600000 - now.getMinutes() * 60000 - now.getSeconds() * 1000;
+        const timeout = setTimeout(() => setGreeting(getGreeting()), Math.max(msUntilChange, 1000));
+        return () => clearTimeout(timeout);
+    }, []);
+    return greeting;
+};

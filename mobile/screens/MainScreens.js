@@ -18,6 +18,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import api from '../services/api';
 
 import { AuthContext } from '../context/AuthContext';
+import { useDashboard } from '../context/DashboardContext';
 
 import {
     Button,
@@ -45,6 +46,8 @@ const prettyDate = value =>
     new Date(value).toLocaleString();
 
 export function Home({ navigation }) {
+    const { dashboardData, loading, error, refreshDashboard } = useDashboard();
+
     return (
         <>
             <Image
@@ -67,9 +70,88 @@ export function Home({ navigation }) {
                 NAM SALON STUDIO
             </Text>
 
-            <Text style={styles.text}>
-                Beauty, on your schedule.
-            </Text>
+            {loading ? (
+                <Text style={styles.text}>Loading…</Text>
+            ) : error ? (
+                <Text style={[styles.text, { color: '#e05252' }]}>{error}</Text>
+            ) : (
+                <>
+                    <Text style={styles.text}>
+                        {dashboardData?.greeting || 'Beauty, on your schedule.'}
+                    </Text>
+
+                    {dashboardData?.stats && (
+                        <Card style={{ marginVertical: 12 }}>
+                            <Text style={[styles.text, { fontWeight: '700' }]}>
+                                Your Stats
+                            </Text>
+                            {dashboardData.stats.totalAppointments !== undefined && (
+                                <Text style={styles.text}>
+                                    Total Appointments: {dashboardData.stats.totalAppointments}
+                                </Text>
+                            )}
+                            {dashboardData.stats.completedAppointments !== undefined && (
+                                <Text style={styles.text}>
+                                    Completed: {dashboardData.stats.completedAppointments}
+                                </Text>
+                            )}
+                            {dashboardData.stats.totalSpent !== undefined && (
+                                <Text style={styles.text}>
+                                    Total Spent: ₱{dashboardData.stats.totalSpent.toFixed(2)}
+                                </Text>
+                            )}
+                        </Card>
+                    )}
+
+                    {dashboardData?.upcomingAppointments && dashboardData.upcomingAppointments.length > 0 && (
+                        <>
+                            <Text style={[styles.text, { fontWeight: '700', marginTop: 16 }]}>
+                                Upcoming Appointments
+                            </Text>
+                            <FlatList
+                                data={dashboardData.upcomingAppointments.slice(0, 3)}
+                                renderItem={({ item }) => (
+                                    <TouchableOpacity
+                                        onPress={() =>
+                                            navigation.navigate(
+                                                'Appointment Details',
+                                                { id: item.id }
+                                            )
+                                        }
+                                    >
+                                        <Card>
+                                            <Text style={styles.text}>
+                                                {item.service_name} ·{' '}
+                                                <Text
+                                                    style={{
+                                                        color:
+                                                            STATUS_COLORS[
+                                                                item.status
+                                                            ] || '#ddd'
+                                                    }}
+                                                >
+                                                    {item.status}
+                                                </Text>
+                                            </Text>
+
+                                            <Text style={styles.text}>
+                                                {item.staff_name} ·{' '}
+                                                {prettyDate(item.starts_at)}
+                                            </Text>
+                                        </Card>
+                                    </TouchableOpacity>
+                                )}
+                            />
+                        </>
+                    )}
+
+                    {dashboardData?.upcomingAppointments && dashboardData.upcomingAppointments.length === 0 && (
+                        <Text style={styles.text}>
+                            No upcoming appointments.
+                        </Text>
+                    )}
+                </>
+            )}
 
             <Button
                 title="Book an appointment"
@@ -82,11 +164,18 @@ export function Home({ navigation }) {
 }
 
 export function Appointments({ navigation }) {
+    const { dashboardData, loading: dashboardLoading, refreshDashboard } = useDashboard();
     const [items, setItems] = useState(null);
     const [failed, setFailed] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
+            if (dashboardData?.upcomingAppointments !== undefined) {
+                setItems(dashboardData.upcomingAppointments);
+                setFailed(false);
+                return;
+            }
+
             let active = true;
 
             setFailed(false);
@@ -94,7 +183,7 @@ export function Appointments({ navigation }) {
             api
                 .get('/appointments')
                 .then(r => {
-                    if (active) setItems(r.data);
+                    if (active) setItems(r.data.rows || r.data || []);
                 })
                 .catch(() => {
                     if (active) {
@@ -106,7 +195,7 @@ export function Appointments({ navigation }) {
             return () => {
                 active = false;
             };
-        }, [])
+        }, [dashboardData])
     );
 
     const cancel = item => {
@@ -132,6 +221,7 @@ export function Appointments({ navigation }) {
                                         : a
                                 )
                             );
+                            refreshDashboard();
                         } catch (e) {
                             Alert.alert(
                                 'Unable to cancel',
@@ -568,33 +658,32 @@ export function ChangePassword({ navigation }) {
 }
 
 export function Notifications() {
+    const { dashboardData, markNotificationsRead } = useDashboard();
     const [items, setItems] = useState(null);
     const [failed, setFailed] = useState(false);
 
-    const load = useCallback(() => {
-        setFailed(false);
-
-        api
-            .get('/notifications?limit=50')
-            .then(r => {
-                setItems(r.data.rows || r.data || []);
-            })
-            .catch(() => {
-                setItems([]);
-                setFailed(true);
-            });
-    }, []);
-
-    useFocusEffect(
-        useCallback(() => {
-            load();
-        }, [load])
-    );
+    useEffect(() => {
+        if (dashboardData?.notifications) {
+            setItems(dashboardData.notifications.rows || dashboardData.notifications || []);
+            setFailed(false);
+        } else {
+            api
+                .get('/notifications?limit=50')
+                .then(r => {
+                    setItems(r.data.rows || r.data || []);
+                    setFailed(false);
+                })
+                .catch(() => {
+                    setItems([]);
+                    setFailed(true);
+                });
+        }
+    }, [dashboardData]);
 
     const markAll = async () => {
         try {
             await api.patch('/notifications/read-all');
-            load();
+            markNotificationsRead();
         } catch (e) {
             Alert.alert(
                 'Unable to update',
@@ -609,7 +698,7 @@ export function Notifications() {
 
         try {
             await api.patch(`/notifications/${n.id}/read`);
-            load();
+            markNotificationsRead();
         } catch {
             // Non-fatal; leave the notification unread.
         }

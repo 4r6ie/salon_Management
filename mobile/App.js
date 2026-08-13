@@ -10,6 +10,7 @@ import {
     AuthProvider,
     AuthContext
 } from './context/AuthContext';
+import { DashboardProvider } from './context/DashboardContext';
 
 import { styles } from './components/UI';
 
@@ -181,8 +182,10 @@ function Root() {
 
 export default () => (
     <AuthProvider>
-        <NavigationContainer>
-            <Root />
-        </NavigationContainer>
+        <DashboardProvider>
+            <NavigationContainer>
+                <Root />
+            </NavigationContainer>
+        </DashboardProvider>
     </AuthProvider>
 );

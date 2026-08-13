@@ -439,6 +439,16 @@ export async function create(req, res) {
             `Your appointment ${number} has been booked for ${toLocalDateTime(start)}.`
         );
 
+        const [[newAppointment]] = await db.query(query + ' WHERE a.id=?', [r.insertId]);
+
+        if (global.io && newAppointment) {
+            global.emitToUser(global.io, customer?.user_id, 'appointment:created', newAppointment);
+            const [[staff]] = await db.query('SELECT user_id FROM staff WHERE id=?', [v.staffId]);
+            if (staff?.user_id) {
+                global.emitToUser(global.io, staff.user_id, 'appointment:created', newAppointment);
+            }
+        }
+
         res.status(201).json({
             id: r.insertId,
             appointmentNumber: number
@@ -612,6 +622,16 @@ export async function reschedule(req, res) {
             `Moved to ${toLocalDateTime(start)}`
         );
 
+        const [[updatedAppointment]] = await db.query(query + ' WHERE a.id=?', [appt.id]);
+
+        if (global.io && updatedAppointment) {
+            global.emitToUser(global.io, customer?.user_id, 'appointment:updated', updatedAppointment);
+            const [[staff]] = await db.query('SELECT user_id FROM staff WHERE id=?', [appt.staff_id]);
+            if (staff?.user_id) {
+                global.emitToUser(global.io, staff.user_id, 'appointment:updated', updatedAppointment);
+            }
+        }
+
         res.json({
             message: 'Appointment rescheduled'
         });
@@ -756,6 +776,18 @@ export async function updateStatus(req, res) {
         'Appointment status updated',
         `Your appointment ${current.appointment_number} is now ${v.status}.`
     );
+
+    const [[updatedAppointment]] = await db.query(query + ' WHERE a.id=?', [current.id]);
+
+    if (global.io && updatedAppointment) {
+        global.emitToUser(global.io, customer?.user_id, 'appointment:updated', updatedAppointment);
+        const [[staff]] = await db.query('SELECT user_id FROM staff WHERE id=?', [current.staff_id]);
+        if (staff?.user_id) {
+            global.emitToUser(global.io, staff.user_id, 'appointment:updated', updatedAppointment);
+        }
+        global.emitToRole(global.io, 'ADMIN', 'appointment:updated', updatedAppointment);
+        global.emitToRole(global.io, 'MANAGER', 'appointment:updated', updatedAppointment);
+    }
 
     res.json({ message: 'Appointment updated' });
 }

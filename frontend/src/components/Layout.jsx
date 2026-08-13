@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import api from '../services/api';
-import { Modal, fmtDateTime } from './ui';
+import { Modal, fmtDateTime, getGreeting } from './ui';
 
 const navByRole = {
     ADMIN: [

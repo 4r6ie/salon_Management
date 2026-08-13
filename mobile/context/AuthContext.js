@@ -7,6 +7,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import api, { setToken } from '../services/api';
+import { socketService } from '../services/socket';
 
 export const AuthContext = createContext();
 
@@ -22,9 +23,9 @@ export function AuthProvider({ children }) {
                 setToken(t);
 
                 try {
-                    setUser(
-                        (await api.get('/auth/me')).data
-                    );
+                    const userData = (await api.get('/auth/me')).data;
+                    setUser(userData);
+                    socketService.connect(t);
                 } catch {
                     await AsyncStorage.removeItem('token');
                 }
@@ -48,6 +49,7 @@ export function AuthProvider({ children }) {
         );
 
         setUser(data.user);
+        socketService.connect(data.token);
     };
 
     const signOut = async () => {
@@ -56,6 +58,7 @@ export function AuthProvider({ children }) {
         await AsyncStorage.removeItem('token');
 
         setUser(null);
+        socketService.disconnect();
     };
 
     return (

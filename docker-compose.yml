@@ -13,7 +13,8 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
       - ./backend/database/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/001_initial_schema.sql:ro
-      - ./backend/database/seeds/001_demo_data.sql:/docker-entrypoint-initdb.d/002_demo_data.sql:ro
+      - ./backend/database/migrations/002_phase3.sql:/docker-entrypoint-initdb.d/002_phase3.sql:ro
+      - ./backend/database/migrations/003_password_reset.sql:/docker-entrypoint-initdb.d/003_password_reset.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD || exit 1"]
       interval: 10s

@@ -12,7 +12,18 @@ export class NotificationService {
             [userId, title, body || null]
         );
 
-        return r.insertId;
+        const notificationId = r.insertId;
+
+        const [[notification]] = await this.db.query(
+            'SELECT * FROM notifications WHERE id=?',
+            [notificationId]
+        );
+
+        if (global.io && notification) {
+            global.emitToUser(global.io, userId, 'notification:new', notification);
+        }
+
+        return notificationId;
     }
 
     async listForUser(userId, { page = 1, limit = 50 } = {}) {

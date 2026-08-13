@@ -14,7 +14,7 @@ import {
     CartesianGrid
 } from 'recharts';
 import api from '../services/api';
-import { Badge, fmtDateTime } from '../components/ui';
+import { Badge, fmtDateTime, getGreeting } from '../components/ui';
 
 const money = n =>
     `₱${Number(n || 0).toLocaleString('en-PH', {
@@ -154,8 +154,9 @@ function AppointmentList({ items, empty }) {
 
 function StaffDashboard({ user, onNewAppointment }) {
     const [d, setD] = useState(null);
+    const greeting = getGreeting();
 
-    useEffect(() => {
+    const loadDashboard = () => {
         api.get('/reports/my-dashboard')
             .then(r => setD(r.data))
             .catch(() =>
@@ -166,6 +167,12 @@ function StaffDashboard({ user, onNewAppointment }) {
                     weekly: []
                 })
             );
+    };
+
+    useEffect(() => {
+        loadDashboard();
+        const interval = setInterval(loadDashboard, 30000);
+        return () => clearInterval(interval);
     }, []);
 
     if (!d) {
@@ -187,7 +194,7 @@ function StaffDashboard({ user, onNewAppointment }) {
                     </p>
 
                     <h2 className="font-serif text-3xl">
-                        Good morning, {user.first_name}
+                        {greeting}, {user.first_name}
                         <RoleBadge role={user.role} />
                     </h2>
                 </div>
@@ -287,8 +294,9 @@ function StaffDashboard({ user, onNewAppointment }) {
 
 function AdminDashboard({ user, onNewAppointment }) {
     const [d, setD] = useState(null);
+    const greeting = getGreeting();
 
-    useEffect(() => {
+    const loadDashboard = () => {
         api
             .get('/reports/dashboard')
             .then(r => setD(r.data))
@@ -301,6 +309,12 @@ function AdminDashboard({ user, onNewAppointment }) {
                     staffPerformance: []
                 })
             );
+    };
+
+    useEffect(() => {
+        loadDashboard();
+        const interval = setInterval(loadDashboard, 30000);
+        return () => clearInterval(interval);
     }, []);
 
     if (!d) {
@@ -322,7 +336,7 @@ function AdminDashboard({ user, onNewAppointment }) {
                     </p>
 
                     <h2 className="font-serif text-3xl">
-                        Good morning, {user.first_name}
+                        {greeting}, {user.first_name}
                         <RoleBadge role={user.role} />
                     </h2>
                 </div>

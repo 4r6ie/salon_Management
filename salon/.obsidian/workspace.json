@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "04 - Backend/01 - Backend Overview.md",
+                "file": "01 - Overview/01 - Project Overview.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "01 - Backend Overview"
+              "title": "01 - Project Overview"
             }
           }
         ]
@@ -190,6 +190,7 @@
   },
   "active": "4bf371e1a6e39a61",
   "lastOpenFiles": [
+    "04 - Backend/01 - Backend Overview.md",
     "04 - Backend/00 - Backend Index.md",
     "03 - Database/01 - Database Schema.md",
     "01 - Overview/01 - Project Overview.md",
@@ -215,7 +216,6 @@
     "05 - Frontend/01 - Frontend Overview.md",
     "05 - Frontend",
     "04 - Backend/03 - Auth & Permissions.md",
-    "04 - Backend/01 - Backend Overview.md",
     "04 - Backend",
     "03 - Database/02 - Seed Data.md",
     "01 - Overview/02 - Tech Stack.md",
