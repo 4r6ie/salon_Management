@@ -147,7 +147,10 @@ export default function Inventory() {
 
     const load = () => {
         api.get('/inventory')
-            .then(r => setRows(r.data))
+            .then(r => {
+                const data = r.data;
+                setRows(Array.isArray(data) ? data : data.rows || []);
+            })
             .catch(() => setRows([]));
     };
 

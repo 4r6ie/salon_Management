@@ -3,6 +3,8 @@ import { authenticate } from '../middleware/auth.js';
 import ah from '../utils/asyncHandler.js';
 import db from '../config/db.js';
 import { settings } from '../services/settings.js';
+import { getGreeting } from '../utils/timezone.js';
+import { resolveCustomerId, customerForUser } from '../services/users.js';
 
 export default function createDashboardRouter() {
     const r = Router();
@@ -13,30 +15,28 @@ export default function createDashboardRouter() {
         const userId = req.user.id;
         const role = req.user.role;
 
+        const [[user]] = await db.query(
+            'SELECT first_name, last_name, phone, avatar_url FROM users WHERE id=?',
+            [userId]
+        );
+
+        const firstName = user?.first_name || 'there';
+
         let dashboardData = {
-            greeting: '',
+            greeting: getGreeting(firstName),
             user: {
                 id: req.user.id,
-                firstName: req.user.first_name,
-                lastName: req.user.last_name,
+                firstName: user?.first_name || '',
+                lastName: user?.last_name || '',
                 role: req.user.role,
                 email: req.user.email,
-                phone: req.user.phone,
-                avatarUrl: req.user.avatar_url
+                phone: user?.phone || null,
+                avatarUrl: user?.avatar_url || null
             },
             stats: {},
             upcomingAppointments: [],
             notifications: { unreadCount: 0 }
         };
-
-        const hour = new Date().getHours();
-        if (hour < 12) {
-            dashboardData.greeting = `Good morning, ${req.user.first_name}!`;
-        } else if (hour < 18) {
-            dashboardData.greeting = `Good afternoon, ${req.user.first_name}!`;
-        } else {
-            dashboardData.greeting = `Good evening, ${req.user.first_name}!`;
-        }
 
         if (role === 'CUSTOMER') {
             const [[customer]] = await db.query(
