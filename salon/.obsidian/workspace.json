@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01 - Overview/02 - Tech Stack.md",
+                "file": "02 - Architecture/02 - How a Request Flows.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "02 - Tech Stack"
+              "title": "02 - How a Request Flows"
             }
           }
         ]
@@ -190,18 +190,18 @@
   },
   "active": "248de191ddfa4c80",
   "lastOpenFiles": [
+    "03 - Database/01 - Database Schema.md",
+    "01 - Overview/02 - Tech Stack.md",
     "07 - Deployment/01 - Setup & Deployment.md",
     "07 - Deployment/00 - Deployment Index.md",
     "06 - Mobile/01 - Mobile Overview.md",
     "06 - Mobile/00 - Mobile Index.md",
     "02 - Architecture/02 - How a Request Flows.md",
     "02 - Architecture/00 - Architecture Index.md",
-    "01 - Overview/02 - Tech Stack.md",
     "01 - Overview/00 - Overview Index.md",
     "04 - Backend/02 - API Reference.md",
     "08 - Project Status/02 - Roadmap.md",
     "01 - Overview/01 - Project Overview.md",
-    "03 - Database/01 - Database Schema.md",
     "03 - Database/00 - Database Index.md",
     "Untitled 1.base",
     "Untitled",
