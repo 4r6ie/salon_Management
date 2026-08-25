@@ -26,6 +26,17 @@ export default function Settings() {
         closedWeekdays: [0]
     });
 
+    const [policy, setPolicy] = useState({
+        cancelLeadMinutes: 120,
+        rescheduleLeadMinutes: 120
+    });
+
+    const [salon, setSalon] = useState({
+        name: '',
+        address: '',
+        phone: ''
+    });
+
     const [closedDates, setClosedDates] = useState([]);
     const [newClosedDate, setNewClosedDate] = useState('');
 
@@ -49,6 +60,19 @@ export default function Settings() {
                     close: s.close || '18:00',
                     slotMinutes: s.slotMinutes || 30,
                     closedWeekdays: s.closedWeekdays || [0]
+                });
+                const p = r.data.booking_policy || {};
+                setPolicy({
+                    cancelLeadMinutes:
+                        p.cancelLeadMinutes ?? 120,
+                    rescheduleLeadMinutes:
+                        p.rescheduleLeadMinutes ?? 120
+                });
+                const si = r.data.salon_info || {};
+                setSalon({
+                    name: si.name || '',
+                    address: si.address || '',
+                    phone: si.phone || ''
                 });
                 setClosedDates(r.data.closed_dates || []);
             })
@@ -92,6 +116,45 @@ export default function Settings() {
             toast(
                 e.response?.data?.message ||
                     'Unable to save business hours',
+                'error'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const savePolicy = async e => {
+        e.preventDefault();
+        setBusy(true);
+
+        try {
+            await api.patch('/settings', {
+                booking_policy: policy
+            });
+
+            toast('Booking policy saved', 'success');
+        } catch (e) {
+            toast(
+                e.response?.data?.message ||
+                    'Unable to save booking policy',
+                'error'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const saveSalon = async e => {
+        e.preventDefault();
+        setBusy(true);
+
+        try {
+            await api.patch('/settings', { salon_info: salon });
+            toast('Salon information saved', 'success');
+        } catch (e) {
+            toast(
+                e.response?.data?.message ||
+                    'Unable to save salon information',
                 'error'
             );
         } finally {
@@ -350,6 +413,144 @@ export default function Settings() {
                             + Add
                         </button>
                     </div>
+                </section>
+
+                <section className="rounded-2xl bg-white p-6 shadow-sm">
+                    <h3 className="font-serif text-xl">
+                        Cancellation policy
+                    </h3>
+
+                    <p className="mt-1 text-sm text-zinc-500">
+                        Customers must cancel or reschedule at least this
+                        long before the appointment. Staff and managers are
+                        exempt.
+                    </p>
+
+                    <form
+                        onSubmit={savePolicy}
+                        className="mt-5 grid gap-3 sm:grid-cols-2"
+                    >
+                        <Field label="Cancellation notice (minutes)">
+                            <input
+                                required
+                                type="number"
+                                min="0"
+                                max="10080"
+                                step="15"
+                                value={
+                                    policy.cancelLeadMinutes
+                                }
+                                onChange={e =>
+                                    setPolicy({
+                                        ...policy,
+                                        cancelLeadMinutes:
+                                            Number(
+                                                e.target.value
+                                            )
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <Field label="Reschedule notice (minutes)">
+                            <input
+                                required
+                                type="number"
+                                min="0"
+                                max="10080"
+                                step="15"
+                                value={
+                                    policy.rescheduleLeadMinutes
+                                }
+                                onChange={e =>
+                                    setPolicy({
+                                        ...policy,
+                                        rescheduleLeadMinutes:
+                                            Number(
+                                                e.target.value
+                                            )
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <p className="text-xs text-zinc-400 sm:col-span-2">
+                            120 minutes = 2 hours · 1440 = 1 day · 2880 =
+                            2 days
+                        </p>
+
+                        <div className="sm:col-span-2">
+                            <button
+                                disabled={busy}
+                                className="bg-[#c9a227] text-black"
+                            >
+                                {busy ? 'Saving…' : 'Save policy'}
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                <section className="rounded-2xl bg-white p-6 shadow-sm">
+                    <h3 className="font-serif text-xl">
+                        Salon information
+                    </h3>
+
+                    <p className="mt-1 text-sm text-zinc-500">
+                        Shown on printed receipts. Keep it accurate so
+                        customers can reach you.
+                    </p>
+
+                    <form
+                        onSubmit={saveSalon}
+                        className="mt-5 grid gap-3 sm:grid-cols-2"
+                    >
+                        <Field label="Salon name" wide>
+                            <input
+                                required
+                                value={salon.name}
+                                onChange={e =>
+                                    setSalon({
+                                        ...salon,
+                                        name: e.target.value
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <Field label="Address" wide>
+                            <input
+                                value={salon.address}
+                                onChange={e =>
+                                    setSalon({
+                                        ...salon,
+                                        address:
+                                            e.target.value
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <Field label="Phone">
+                            <input
+                                value={salon.phone}
+                                onChange={e =>
+                                    setSalon({
+                                        ...salon,
+                                        phone: e.target.value
+                                    })
+                                }
+                            />
+                        </Field>
+
+                        <div className="flex items-end sm:col-span-2">
+                            <button
+                                disabled={busy}
+                                className="bg-[#c9a227] text-black"
+                            >
+                                {busy ? 'Saving…' : 'Save info'}
+                            </button>
+                        </div>
+                    </form>
                 </section>
             </div>
 

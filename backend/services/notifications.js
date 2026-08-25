@@ -1,7 +1,8 @@
-/** In-app notifications: no SMTP dependency, works on web + mobile. */
+/** In-app notifications with optional email/SMS fan-out via the outbox. */
 export class NotificationService {
-    constructor(database) {
+    constructor(database, outbox = null) {
         this.db = database;
+        this.outbox = outbox;
     }
 
     async create(userId, title, body = null) {
@@ -23,7 +24,47 @@ export class NotificationService {
             global.emitToUser(global.io, userId, 'notification:new', notification);
         }
 
+        // Fan out to email/SMS when providers are configured. Fire-and-forget:
+        // delivery problems must never block the API response.
+        if (this.outbox && body) {
+            this.deliverExternally(userId, title, body).catch(e =>
+                console.error('Notification fan-out failed:', e.message)
+            );
+        }
+
         return notificationId;
+    }
+
+    async deliverExternally(userId, title, body) {
+        const [[user]] = await this.db.query(
+            'SELECT email, phone FROM users WHERE id=?',
+            [userId]
+        );
+
+        if (!user) return;
+
+        const text = `${title}\n\n${body}`;
+
+        if (user.email) {
+            await this.outbox.dispatch({
+                channel: 'EMAIL',
+                recipient: user.email,
+                subject: title,
+                body: text,
+                referenceType: 'NOTIFICATION',
+                referenceId: notificationId
+            });
+        }
+
+        if (user.phone) {
+            await this.outbox.dispatch({
+                channel: 'SMS',
+                recipient: user.phone,
+                body: text,
+                referenceType: 'NOTIFICATION',
+                referenceId: notificationId
+            });
+        }
     }
 
     async listForUser(userId, { page = 1, limit = 50 } = {}) {

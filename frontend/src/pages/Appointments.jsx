@@ -356,6 +356,97 @@ function RescheduleForm({ apt, onDone }) {
     );
 }
 
+function ReviewForm({ apt, onDone }) {
+    const { toast } = useToast();
+    const [rating, setRating] = useState(5);
+    const [hovered, setHovered] = useState(0);
+    const [comment, setComment] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const save = async e => {
+        e.preventDefault();
+        setBusy(true);
+
+        try {
+            await api.post('/reviews', {
+                appointmentId: Number(apt.id),
+                rating,
+                comment: comment || undefined
+            });
+
+            toast('Thank you for your feedback!', 'success');
+            onDone();
+        } catch (e) {
+            toast(
+                e.response?.data?.message ||
+                    'Unable to submit review',
+                'error'
+            );
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <form onSubmit={save} className="grid gap-4">
+            <p className="text-sm text-zinc-500">
+                How was your <strong>{apt.service_name}</strong>{' '}
+                session with{' '}
+                <strong>{apt.staff_name}</strong>?
+            </p>
+
+            <div className="flex justify-center gap-1">
+                {[1, 2, 3, 4, 5].map(n => (
+                    <button
+                        key={n}
+                        type="button"
+                        onMouseEnter={() => setHovered(n)}
+                        onMouseLeave={() => setHovered(0)}
+                        onClick={() => setRating(n)}
+                        className={`text-3xl transition-colors ${
+                            n <= (hovered || rating)
+                                ? 'text-[#c9a227]'
+                                : 'text-stone-300'
+                        }`}
+                        aria-label={`${n} star${n > 1 ? 's' : ''}`}
+                    >
+                        ★
+                    </button>
+                ))}
+            </div>
+
+            <Field label="Comment (optional)" wide>
+                <textarea
+                    rows={3}
+                    maxLength={1000}
+                    placeholder="Tell us about your experience…"
+                    value={comment}
+                    onChange={e =>
+                        setComment(e.target.value)
+                    }
+                />
+            </Field>
+
+            <div className="flex justify-end gap-3">
+                <button
+                    type="button"
+                    className="border"
+                    onClick={onDone}
+                >
+                    Cancel
+                </button>
+
+                <button
+                    disabled={busy}
+                    className="bg-[#c9a227] text-black"
+                >
+                    {busy ? 'Sending…' : 'Submit review'}
+                </button>
+            </div>
+        </form>
+    );
+}
+
 export default function Appointments({ user }) {
     const { toast } = useToast();
     const isCustomer = user?.role === 'CUSTOMER';
@@ -364,11 +455,33 @@ export default function Appointments({ user }) {
     const [status, setStatus] = useState('ALL');
     const [modal, setModal] = useState(null);
     const [resched, setResched] = useState(null);
+    const [reviewing, setReviewing] = useState(null);
+    const [ratedIds, setRatedIds] = useState(() => new Set());
+    const [policy, setPolicy] = useState(null);
 
     const load = () => {
         api.get('/appointments')
             .then(r => setRows(r.data))
             .catch(() => setRows([]));
+
+        if (user?.role === 'CUSTOMER') {
+            api.get('/reviews/mine')
+                .then(r =>
+                    setRatedIds(
+                        new Set(
+                            (Array.isArray(r.data)
+                                ? r.data
+                                : []
+                            ).map(x => x.appointment_id)
+                        )
+                    )
+                )
+                .catch(() => {});
+
+            api.get('/settings')
+                .then(r => setPolicy(r.data.booking_policy || null))
+                .catch(() => {});
+        }
     };
 
     useEffect(load, []);
@@ -423,6 +536,18 @@ export default function Appointments({ user }) {
                 actionLabel="+ New appointment"
                 action={() => setModal(true)}
             />
+
+            {isCustomer && policy && (
+                <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Please note: cancellations and reschedules must be made at
+                    least{' '}
+                    {policy.cancelLeadMinutes % 60 === 0
+                        ? `${policy.cancelLeadMinutes / 60} hour${policy.cancelLeadMinutes >= 120 ? 's' : ''}`
+                        : `${policy.cancelLeadMinutes} minutes`}{' '}
+                    before the scheduled time. For last-minute changes, please
+                    call the salon.
+                </p>
+            )}
 
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <div className="flex flex-col gap-3 border-b p-4 md:flex-row md:items-center md:justify-between">
@@ -519,6 +644,31 @@ export default function Appointments({ user }) {
                                                     Reschedule
                                                 </button>
                                             )}
+
+                                            {isCustomer &&
+                                                r.status ===
+                                                    'COMPLETED' &&
+                                                !ratedIds.has(
+                                                    r.id
+                                                ) && (
+                                                    <button
+                                                        className="rounded-lg bg-stone-100 px-2.5 py-1 text-xs hover:bg-[#c9a227]"
+                                                        onClick={() =>
+                                                            setReviewing(
+                                                                r
+                                                            )
+                                                        }
+                                                    >
+                                                        Rate
+                                                    </button>
+                                                )}
+
+                                            {isCustomer &&
+                                                ratedIds.has(r.id) && (
+                                                    <span className="text-xs text-emerald-700">
+                                                        ★ Rated
+                                                    </span>
+                                                )}
                                         </div>
                                     </td>
                                 </tr>
@@ -560,6 +710,21 @@ export default function Appointments({ user }) {
                         apt={resched}
                         onDone={() => {
                             setResched(null);
+                            load();
+                        }}
+                    />
+                </Modal>
+            )}
+
+            {reviewing && (
+                <Modal
+                    title="Rate your experience"
+                    onClose={() => setReviewing(null)}
+                >
+                    <ReviewForm
+                        apt={reviewing}
+                        onDone={() => {
+                            setReviewing(null);
                             load();
                         }}
                     />

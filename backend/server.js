@@ -14,6 +14,8 @@ import sales from './routes/sales.js';
 import inventory from './routes/inventory.js';
 import payments from './routes/payments.js';
 import reports from './routes/reports.js';
+import reviews from './routes/reviews.js';
+import purchases from './routes/purchases.js';
 import staffServices from './routes/staffServices.js';
 import createDashboardRouter from './routes/dashboard.js';
 import { AuthController } from './controllers/authController.js';
@@ -24,19 +26,30 @@ import { SettingsController } from './controllers/settingsController.js';
 import { AuditService } from './services/audit.js';
 import { AuditController } from './controllers/auditController.js';
 import { StaffLeaveController } from './controllers/staffLeaveController.js';
+import { Mailer } from './services/mailer.js';
+import { SmsService } from './services/sms.js';
+import { OutboxService } from './services/outbox.js';
 import { NotificationService } from './services/notifications.js';
 import { NotificationController } from './controllers/notificationController.js';
+import { ReminderJob } from './jobs/reminders.js';
 import { seed } from './services/seeder.js';
 import { createSocketServer, emitToUser, emitToRole } from './socket.js';
 
 const userService = new UserService(db);
-const authController = new AuthController({ database: db, userService, jwtSecret: env.jwtSecret });
+const settingsService = new SettingsService(db);
+const mailer = new Mailer(env);
+const sms = new SmsService(env);
+const outbox = new OutboxService(db, mailer, sms);
+const authController = new AuthController({ database: db, userService, jwtSecret: env.jwtSecret, mailer, sms });
 const resourceController = new ResourceController(new ResourceService(db));
-const settingsController = new SettingsController(new SettingsService(db));
+const settingsController = new SettingsController(settingsService);
 const auditService = new AuditService(db);
 const auditController = new AuditController(auditService);
 const staffLeaveController = new StaffLeaveController(db, auditService);
-const notificationController = new NotificationController(new NotificationService(db));
+const notificationController = new NotificationController(
+    new NotificationService(db, outbox),
+    outbox
+);
 
 (async () => {
     await seed();
@@ -57,6 +70,8 @@ const notificationController = new NotificationController(new NotificationServic
             '/api/inventory': inventory,
             '/api/payments': payments,
             '/api/reports': reports,
+            '/api/reviews': reviews,
+            '/api/purchases': purchases,
             '/api/settings': createSettingsRouter(settingsController),
             '/api/staff-leaves': createStaffLeavesRouter(staffLeaveController),
             '/api/notifications': createNotificationsRouter(notificationController),
@@ -75,6 +90,8 @@ const notificationController = new NotificationController(new NotificationServic
     global.io = io;
     global.emitToUser = emitToUser;
     global.emitToRole = emitToRole;
+
+    new ReminderJob({ database: db, settings: settingsService, outbox }).start();
 
     httpServer.listen(env.port, () => console.log(`API listening on ${env.port}`));
 })().catch(error => {

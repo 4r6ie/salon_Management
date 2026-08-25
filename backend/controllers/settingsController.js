@@ -15,11 +15,24 @@ const businessHoursSchema = z.object({
     closedWeekdays: z.array(z.coerce.number().int().min(0).max(6))
 });
 
+const bookingPolicySchema = z.object({
+    cancelLeadMinutes: z.coerce.number().int().min(0).max(10080),
+    rescheduleLeadMinutes: z.coerce.number().int().min(0).max(10080)
+});
+
+const salonInfoSchema = z.object({
+    name: z.string().max(150),
+    address: z.string().max(500),
+    phone: z.string().max(30)
+});
+
 const patchSchema = z.object({
     business_hours: businessHoursSchema.optional(),
     closed_dates: z
         .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-        .optional()
+        .optional(),
+    booking_policy: bookingPolicySchema.optional(),
+    salon_info: salonInfoSchema.optional()
 });
 
 export class SettingsController {

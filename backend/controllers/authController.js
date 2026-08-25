@@ -29,11 +29,15 @@ export class AuthController {
     constructor({
         database,
         userService,
-        jwtSecret
+        jwtSecret,
+        mailer = null,
+        sms = null
     }) {
         this.db = database;
         this.users = userService;
         this.jwtSecret = jwtSecret;
+        this.mailer = mailer;
+        this.sms = sms;
     }
 
     issueToken(user) {
@@ -209,10 +213,9 @@ export class AuthController {
 
     /**
      * Request a password reset code for an email.
-     * No SMTP service exists yet, so in development the code is returned in
-     * the response so the client can complete the flow. When an email/SMS
-     * provider is added in Phase 4, drop the `code` from the payload and
-     * deliver it out of band instead.
+     * The code is delivered by email (SMTP) and/or SMS when a provider is
+     * configured. Without any provider (development mode) the code is
+     * returned in the response so the client can complete the flow.
      */
     forgotPassword = async (req, res) => {
         const value = z
@@ -222,7 +225,7 @@ export class AuthController {
         const email = value.email.toLowerCase();
 
         const [[user]] = await this.db.query(
-            'SELECT id FROM users WHERE email = ?',
+            'SELECT id, email, phone FROM users WHERE email = ?',
             [email]
         );
 
@@ -251,11 +254,32 @@ export class AuthController {
             [email, tokenHash]
         );
 
-        res.json({
-            message,
-            code,
-            expiresInMinutes: 15
-        });
+        let delivered = false;
+
+        if (this.mailer?.configured) {
+            const r = await this.mailer.send({
+                to: user.email,
+                subject: 'Your password reset code',
+                text: `Your password reset code is ${code}. It expires in 15 minutes.`
+            });
+            delivered = delivered || r.ok;
+        }
+
+        if (this.sms?.configured && user.phone) {
+            const r = await this.sms.send({
+                to: user.phone,
+                text: `Your salon password reset code is ${code}. Expires in 15 minutes.`
+            });
+            delivered = delivered || r.ok;
+        }
+
+        const payload = { message, expiresInMinutes: 15 };
+
+        if (!delivered) {
+            payload.code = code;
+        }
+
+        res.json(payload);
     };
 
     resetPassword = async (req, res) => {

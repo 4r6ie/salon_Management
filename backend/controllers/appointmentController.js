@@ -49,6 +49,42 @@ const TRANSITIONS = {
     NO_SHOW: []
 };
 
+/** Booking policy defaults; overridable via the settings screen. */
+async function bookingPolicy() {
+    const p = await settings.get('booking_policy');
+
+    return {
+        cancelLeadMinutes: Number(p?.cancelLeadMinutes ?? 120),
+        rescheduleLeadMinutes: Number(p?.rescheduleLeadMinutes ?? 120)
+    };
+}
+
+/** Human-friendly description of a lead time in minutes. */
+function leadLabel(minutes) {
+    if (minutes % 1440 === 0) {
+        const d = minutes / 1440;
+        return `${d} day${d > 1 ? 's' : ''}`;
+    }
+
+    if (minutes >= 60 && minutes % 60 === 0) {
+        return `${minutes / 60} hour${minutes / 60 > 1 ? 's' : ''}`;
+    }
+
+    return `${minutes} minutes`;
+}
+
+/**
+ * Customers must respect the minimum notice period; staff and managers
+ * may always override on the customer's behalf.
+ */
+function violatesLeadTime(startsAt, leadMinutes) {
+    if (!leadMinutes || leadMinutes <= 0) return false;
+
+    const start = new Date(startsAt).getTime();
+
+    return start - Date.now() < leadMinutes * 60000;
+}
+
 const toMinutes = hm => {
     const [h, m] = String(hm).split(':').map(Number);
     return h * 60 + (m || 0);
@@ -520,6 +556,20 @@ export async function reschedule(req, res) {
                 });
         }
 
+        const policy = await bookingPolicy();
+
+        if (
+            req.user.role === 'CUSTOMER' &&
+            violatesLeadTime(appt.starts_at, policy.rescheduleLeadMinutes)
+        ) {
+            await conn.rollback();
+            return res
+                .status(422)
+                .json({
+                    message: `Rescheduling must be done at least ${leadLabel(policy.rescheduleLeadMinutes)} before the appointment. Please contact the salon for assistance.`
+                });
+        }
+
         const start = new Date(v.startsAt);
 
         const [[service]] = await conn.query(
@@ -705,6 +755,14 @@ export async function updateStatus(req, res) {
                     message:
                         'No customer profile for this account'
                 });
+        }
+
+        const policy = await bookingPolicy();
+
+        if (violatesLeadTime(current.starts_at, policy.cancelLeadMinutes)) {
+            return res.status(422).json({
+                message: `Cancellations must be made at least ${leadLabel(policy.cancelLeadMinutes)} before the appointment. Please contact the salon for assistance.`
+            });
         }
 
         const [r] = await db.query(

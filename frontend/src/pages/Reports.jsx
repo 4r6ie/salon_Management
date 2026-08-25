@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
+import { exportCsv } from '../services/exportCsv';
 import { PageHeader, money } from '../components/ui';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -92,6 +93,27 @@ export default function Reports() {
                         className="bg-[#c9a227] text-black"
                     >
                         {loading ? 'Loading…' : 'Run report'}
+                    </button>
+
+                    <button
+                        onClick={() =>
+                            exportCsv(
+                                `commission-report-${from}-to-${to}.csv`,
+                                [
+                                    { key: 'staff_name', label: 'Staff' },
+                                    { key: 'commission_rate', label: 'Rate (%)' },
+                                    { key: 'sales_count', label: 'Sales' },
+                                    { key: 'service_revenue', label: 'Service revenue' },
+                                    { key: 'total_revenue', label: 'Total revenue' },
+                                    { key: 'commission_amount', label: 'Commission' }
+                                ],
+                                rows
+                            )
+                        }
+                        disabled={!rows.length}
+                        className="border px-4 py-2 text-sm font-semibold text-zinc-600 hover:bg-stone-50 disabled:opacity-50"
+                    >
+                        Export CSV
                     </button>
                 </div>
             </section>

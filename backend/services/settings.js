@@ -5,7 +5,16 @@ const DEFAULTS = {
         slotMinutes: 30,
         closedWeekdays: [0]
     },
-    closed_dates: []
+    closed_dates: [],
+    booking_policy: {
+        cancelLeadMinutes: 120,
+        rescheduleLeadMinutes: 120
+    },
+    salon_info: {
+        name: 'Salon',
+        address: '',
+        phone: ''
+    }
 };
 
 /** Key-value configuration store. JSON values keep the schema stable. */

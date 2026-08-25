@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
+import { printReceipt } from '../services/receipt';
+import { exportCsv } from '../services/exportCsv';
 import {
     Badge,
     Field,
     Modal,
     PageHeader,
-    SearchBar,
     fmtDateTime,
     money
 } from '../components/ui';
@@ -36,6 +37,7 @@ function SaleForm({ onDone }) {
     });
 
     const [busy, setBusy] = useState(false);
+    const [printAfter, setPrintAfter] = useState(true);
 
     useEffect(() => {
         api.get('/customers').then(r => setCustomers(r.data));
@@ -91,7 +93,7 @@ function SaleForm({ onDone }) {
                 discountAmount: Number(it.discountAmount) || 0
             }));
 
-            await api.post('/sales', {
+            const r = await api.post('/sales', {
                 customerId: data.customerId
                     ? Number(data.customerId)
                     : null,
@@ -104,6 +106,18 @@ function SaleForm({ onDone }) {
             });
 
             toast('Sale completed', 'success');
+
+            if (printAfter && r.data?.id) {
+                try {
+                    await printReceipt(r.data.id);
+                } catch {
+                    toast(
+                        'Sale saved, but the receipt could not be opened for printing',
+                        'error'
+                    );
+                }
+            }
+
             onDone();
         } catch (e) {
             toast(
@@ -342,6 +356,17 @@ function SaleForm({ onDone }) {
                 </div>
             </div>
 
+            <label className="flex items-center gap-2 text-sm text-zinc-600">
+                <input
+                    type="checkbox"
+                    checked={printAfter}
+                    onChange={e =>
+                        setPrintAfter(e.target.checked)
+                    }
+                />
+                Print receipt after completing the sale
+            </label>
+
             <div className="flex justify-end gap-3">
                 <button
                     type="button"
@@ -363,11 +388,25 @@ function SaleForm({ onDone }) {
 }
 
 function SaleView({ sale, onClose }) {
+    const { toast } = useToast();
     const [d, setD] = useState(null);
+    const [printing, setPrinting] = useState(false);
 
     useEffect(() => {
         api.get(`/sales/${sale.id}`).then(r => setD(r.data));
     }, [sale.id]);
+
+    const print = async () => {
+        setPrinting(true);
+
+        try {
+            await printReceipt(sale.id);
+        } catch {
+            toast('Unable to open the receipt for printing', 'error');
+        } finally {
+            setPrinting(false);
+        }
+    };
 
     if (!d) {
         return (
@@ -381,6 +420,16 @@ function SaleView({ sale, onClose }) {
 
     return (
         <Modal title={`Sale ${d.sale_number}`} onClose={onClose} wide>
+            <div className="mb-4 flex justify-end">
+                <button
+                    onClick={print}
+                    disabled={printing || d.status !== 'COMPLETED'}
+                    className="rounded-xl bg-[#c9a227] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
+                >
+                    {printing ? 'Preparing…' : 'Print receipt'}
+                </button>
+            </div>
+
             <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
                 <p>
                     <span className="text-zinc-400">Customer </span>
@@ -557,12 +606,42 @@ export default function Sales() {
             />
 
             <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-                <SearchBar
-                    query={query}
-                    setQuery={setQuery}
-                    count={filtered.length}
-                    placeholder="Search sales…"
-                />
+                <div className="flex flex-col gap-3 border-b p-4 md:flex-row md:items-center md:justify-between">
+                    <input
+                        className="max-w-xs bg-stone-50"
+                        placeholder="Search sales…"
+                        value={query}
+                        onChange={e => setQuery(e.target.value)}
+                    />
+
+                    <div className="flex items-center gap-4">
+                        <span className="text-sm text-zinc-400">
+                            {filtered.length} records
+                        </span>
+
+                        <button
+                            onClick={() =>
+                                exportCsv(
+                                    `sales-${new Date().toISOString().slice(0, 10)}.csv`,
+                                    [
+                                        { key: 'sale_number', label: 'Sale number' },
+                                        { key: 'created_at', label: 'Date' },
+                                        { key: 'customer_name', label: 'Customer' },
+                                        { key: 'created_by', label: 'Cashier' },
+                                        { key: 'subtotal', label: 'Subtotal' },
+                                        { key: 'discount_amount', label: 'Discount' },
+                                        { key: 'total_amount', label: 'Total' },
+                                        { key: 'status', label: 'Status' }
+                                    ],
+                                    filtered
+                                )
+                            }
+                            className="border px-4 py-2 text-sm font-semibold text-zinc-600 hover:bg-stone-50"
+                        >
+                            Export CSV
+                        </button>
+                    </div>
+                </div>
 
                 <div className="overflow-auto">
                     <table>

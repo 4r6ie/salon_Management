@@ -28,5 +28,12 @@ export default {
         email: process.env.ADMIN_EMAIL || 'admin@salon.local',
         password: process.env.ADMIN_PASSWORD || ''
     },
-    seedDemoData: String(process.env.SEED_DEMO_DATA).toLowerCase() === 'true'
+    seedDemoData: String(process.env.SEED_DEMO_DATA).toLowerCase() === 'true',
+    smtpHost: process.env.SMTP_HOST || '',
+    smtpPort: Number(process.env.SMTP_PORT || 587),
+    smtpUser: process.env.SMTP_USER || '',
+    smtpPass: process.env.SMTP_PASS || '',
+    smtpFrom: process.env.SMTP_FROM || '',
+    smsProvider: process.env.SMS_PROVIDER || '',
+    smsSenderName: process.env.SMS_SENDER_NAME || 'Salon'
 };

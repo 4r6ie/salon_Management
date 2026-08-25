@@ -1,9 +1,19 @@
 import { parsePagination } from '../utils/pagination.js';
 
 export class NotificationController {
-    constructor(notificationService) {
+    constructor(notificationService, outbox = null) {
         this.notifications = notificationService;
+        this.outbox = outbox;
     }
+
+    /** Delivery log for email/SMS — admins verify provider health here. */
+    outboxList = async (req, res) => {
+        if (!this.outbox) {
+            return res.json([]);
+        }
+
+        res.json(await this.outbox.recent(100));
+    };
 
     list = async (req, res) => {
         const { page, limit } = parsePagination(req.query, { limit: 50 });
