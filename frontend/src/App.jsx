@@ -46,6 +46,11 @@ const pagesForRole = {
         'Inventory',
         'Sales',
         'Payments'
+    ],
+    CUSTOMER: [
+        'Dashboard',
+        'Appointments',
+        'Services'
     ]
 };
 
@@ -165,7 +170,7 @@ export default function App() {
             ) : page === 'Settings' ? (
                 <Settings />
             ) : page === 'Appointments' ? (
-                <Appointments />
+                <Appointments user={user} />
             ) : page === 'Customers' ? (
                 <Customers />
             ) : page === 'Staff' ? (
@@ -177,7 +182,7 @@ export default function App() {
             ) : page === 'Payments' ? (
                 <Payments />
             ) : (
-                <Resource page={page} />
+                <Resource user={user} page={page} />
             )}
         </Layout>
         </ToastProvider>

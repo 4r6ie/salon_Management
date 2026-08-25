@@ -50,8 +50,9 @@ const transitions = {
     NO_SHOW: []
 };
 
-function AppointmentForm({ onDone }) {
+function AppointmentForm({ user, onDone }) {
     const { toast } = useToast();
+    const isCustomer = user?.role === 'CUSTOMER';
     const [customers, setCustomers] = useState([]);
     const [services, setServices] = useState([]);
     const [staff, setStaff] = useState([]);
@@ -67,13 +68,15 @@ function AppointmentForm({ onDone }) {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
-        api.get('/customers').then(r =>
-            setCustomers(r.data)
-        );
+        if (!isCustomer) {
+            api.get('/customers').then(r =>
+                setCustomers(r.data)
+            ).catch(() => setCustomers([]));
+        }
         api.get('/services').then(r =>
             setServices(r.data.filter(s => s.is_active))
-        );
-    }, []);
+        ).catch(() => setServices([]));
+    }, [isCustomer]);
 
     useEffect(() => {
         if (!data.serviceId) {
@@ -90,7 +93,7 @@ function AppointmentForm({ onDone }) {
                     ? d
                     : { ...d, staffId: '' }
             );
-        });
+        }).catch(() => setStaff([]));
     }, [data.serviceId]);
 
     const save = async e => {
@@ -98,13 +101,18 @@ function AppointmentForm({ onDone }) {
         setBusy(true);
 
         try {
-            await api.post('/appointments', {
-                customerId: Number(data.customerId),
+            const payload = {
                 staffId: Number(data.staffId),
                 serviceId: Number(data.serviceId),
                 startsAt: `${data.date}T${data.time}:00`,
                 customerNotes: data.customerNotes || undefined
-            });
+            };
+
+            if (!isCustomer && data.customerId) {
+                payload.customerId = Number(data.customerId);
+            }
+
+            await api.post('/appointments', payload);
 
             toast('Appointment booked', 'success');
             onDone();
@@ -124,26 +132,28 @@ function AppointmentForm({ onDone }) {
             onSubmit={save}
             className="grid gap-3 sm:grid-cols-2"
         >
-            <Field label="Customer">
-                <select
-                    required
-                    value={data.customerId}
-                    onChange={e =>
-                        setData({
-                            ...data,
-                            customerId: e.target.value
-                        })
-                    }
-                >
-                    <option value="">Select customer…</option>
+            {!isCustomer && (
+                <Field label="Customer">
+                    <select
+                        required
+                        value={data.customerId}
+                        onChange={e =>
+                            setData({
+                                ...data,
+                                customerId: e.target.value
+                            })
+                        }
+                    >
+                        <option value="">Select customer…</option>
 
-                    {customers.map(c => (
-                        <option key={c.id} value={c.id}>
-                            {c.first_name} {c.last_name}
-                        </option>
-                    ))}
-                </select>
-            </Field>
+                        {customers.map(c => (
+                            <option key={c.id} value={c.id}>
+                                {c.first_name} {c.last_name}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            )}
 
             <Field label="Service">
                 <select
@@ -346,8 +356,9 @@ function RescheduleForm({ apt, onDone }) {
     );
 }
 
-export default function Appointments() {
+export default function Appointments({ user }) {
     const { toast } = useToast();
+    const isCustomer = user?.role === 'CUSTOMER';
     const [rows, setRows] = useState([]);
     const [query, setQuery] = useState('');
     const [status, setStatus] = useState('ALL');
@@ -407,8 +418,8 @@ export default function Appointments() {
     return (
         <>
             <PageHeader
-                kicker="Management"
-                title="Appointments"
+                kicker={isCustomer ? 'My Bookings' : 'Management'}
+                title={isCustomer ? 'My Appointments' : 'Appointments'}
                 actionLabel="+ New appointment"
                 action={() => setModal(true)}
             />
@@ -453,7 +464,12 @@ export default function Appointments() {
                         </thead>
 
                         <tbody>
-                            {filtered.map(r => (
+                            {filtered.map(r => {
+                                const allowedTransitions = isCustomer
+                                    ? (['PENDING', 'CONFIRMED', 'IN_PROGRESS'].includes(r.status) ? [['CANCELLED', 'Cancel']] : [])
+                                    : (transitions[r.status] || []);
+
+                                return (
                                 <tr
                                     className="hover:bg-stone-50"
                                     key={r.id}
@@ -474,7 +490,7 @@ export default function Appointments() {
 
                                     <td>
                                         <div className="flex flex-wrap gap-2 text-sm">
-                                            {(transitions[r.status] || []).map(
+                                            {allowedTransitions.map(
                                                 ([next, label]) => (
                                                     <button
                                                         key={next}
@@ -506,7 +522,8 @@ export default function Appointments() {
                                         </div>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                         </tbody>
                     </table>
 
@@ -525,6 +542,7 @@ export default function Appointments() {
                     wide
                 >
                     <AppointmentForm
+                        user={user}
                         onDone={() => {
                             setModal(false);
                             load();

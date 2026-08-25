@@ -177,7 +177,7 @@ function Modal({ page, row, onClose, onSaved }) {
     );
 }
 
-export default function Resource({ page }) {
+export default function Resource({ page, user }) {
     const [rows, setRows] = useState([]);
     const [err, setErr] = useState('');
     const [query, setQuery] = useState('');
@@ -185,6 +185,7 @@ export default function Resource({ page }) {
     const [deleting, setDeleting] = useState(null);
     const [busy, setBusy] = useState(false);
 
+    const isCustomer = user?.role === 'CUSTOMER';
     const path = map[page];
 
     const load = () =>
@@ -251,7 +252,7 @@ export default function Resource({ page }) {
             .includes(query.toLowerCase())
     );
 
-    const canEdit = Boolean(forms[page]);
+    const canEdit = !isCustomer && Boolean(forms[page]);
 
     if (!path) {
         return (
@@ -279,7 +280,7 @@ export default function Resource({ page }) {
             <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
                 <div>
                     <p className="text-sm text-zinc-500">
-                        Management
+                        {isCustomer ? 'Catalog' : 'Management'}
                     </p>
 
                     <h2 className="font-serif text-3xl">

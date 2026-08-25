@@ -32,13 +32,15 @@ const colors = [
 const roleBadge = {
     ADMIN: 'bg-[#181817] text-[#e2c75e]',
     MANAGER: 'bg-[#0f3d3e] text-white',
-    STAFF: 'bg-[#7c2d12] text-white'
+    STAFF: 'bg-[#7c2d12] text-white',
+    CUSTOMER: 'bg-[#c9a227] text-black'
 };
 
 const roleLabel = {
     ADMIN: 'Administrator',
     MANAGER: 'Manager',
-    STAFF: 'Staff'
+    STAFF: 'Staff',
+    CUSTOMER: 'Customer'
 };
 
 function RoleBadge({ role }) {
@@ -102,6 +104,15 @@ function Chart({ title, children }) {
 }
 
 export default function Dashboard({ user, onNewAppointment }) {
+    if (user?.role === 'CUSTOMER') {
+        return (
+            <CustomerDashboard
+                user={user}
+                onNewAppointment={onNewAppointment}
+            />
+        );
+    }
+
     if (user?.role === 'STAFF') {
         return (
             <StaffDashboard
@@ -116,6 +127,132 @@ export default function Dashboard({ user, onNewAppointment }) {
             user={user}
             onNewAppointment={onNewAppointment}
         />
+    );
+}
+
+function CustomerDashboard({ user, onNewAppointment }) {
+    const [d, setD] = useState(null);
+    const greeting = getGreeting();
+
+    const loadDashboard = () => {
+        api.get('/dashboard')
+            .then(r => setD(r.data))
+            .catch(() =>
+                setD({
+                    stats: {},
+                    upcomingAppointments: []
+                })
+            );
+    };
+
+    useEffect(() => {
+        loadDashboard();
+        const interval = setInterval(loadDashboard, 30000);
+        return () => clearInterval(interval);
+    }, []);
+
+    if (!d) {
+        return (
+            <div className="animate-pulse text-zinc-500">
+                Loading your customer portal…
+            </div>
+        );
+    }
+
+    const s = d.stats || {};
+    const appointments = d.upcomingAppointments || [];
+
+    return (
+        <>
+            <div className="mb-7 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+                <div>
+                    <p className="text-sm text-zinc-500">
+                        Customer Portal
+                    </p>
+
+                    <h2 className="font-serif text-3xl">
+                        {greeting}, {user.first_name}
+                        <RoleBadge role={user.role} />
+                    </h2>
+                </div>
+
+                <button
+                    onClick={onNewAppointment}
+                    className="rounded-xl bg-[#c9a227] px-4 py-3 text-sm font-semibold text-black hover:opacity-90"
+                >
+                    + Book appointment
+                </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+                <Card
+                    label="Upcoming appointments"
+                    value={appointments.length}
+                    caption="Active bookings"
+                    accent
+                />
+
+                <Card
+                    label="Completed visits"
+                    value={s.completedAppointments || 0}
+                    caption="Services enjoyed"
+                />
+
+                <Card
+                    label="Total spent"
+                    value={money(s.totalSpent || 0)}
+                    caption="Lifetime spend"
+                    accent
+                />
+            </div>
+
+            <div className="mt-7 grid gap-6 xl:grid-cols-3">
+                <section className="rounded-2xl bg-white p-5 shadow-sm xl:col-span-2">
+                    <div className="mb-4 flex items-center justify-between">
+                        <h3 className="font-serif text-lg">
+                            Upcoming Appointments
+                        </h3>
+
+                        <button
+                            onClick={onNewAppointment}
+                            className="text-xs font-semibold text-[#9a7510] hover:underline"
+                        >
+                            View all / Book
+                        </button>
+                    </div>
+
+                    <AppointmentList
+                        items={appointments}
+                        empty="You have no upcoming appointments. Ready to book your next salon visit?"
+                    />
+                </section>
+
+                <section className="flex flex-col justify-between rounded-2xl bg-gradient-to-br from-[#181817] to-[#292524] p-6 text-white shadow-sm">
+                    <div>
+                        <span className="inline-block rounded-full bg-[#c9a227]/20 px-3 py-1 text-xs font-semibold text-[#e2c75e]">
+                            ✦ NAM Salon Studio
+                        </span>
+
+                        <h3 className="mt-4 font-serif text-2xl text-[#e2c75e]">
+                            Pamper Yourself
+                        </h3>
+
+                        <p className="mt-2 text-sm text-zinc-300 leading-relaxed">
+                            Experience premium salon care crafted to bring out your best look. Choose from our professional haircuts, treatments, styling, and beauty services.
+                        </p>
+                    </div>
+
+                    <div className="mt-6 pt-4 border-t border-zinc-700">
+                        <button
+                            onClick={onNewAppointment}
+                            className="w-full rounded-xl bg-[#c9a227] py-3 text-center text-sm font-semibold text-black hover:bg-[#d6af33]"
+                        >
+                            Schedule an appointment now →
+                        </button>
+                    </div>
+                </section>
+            </div>
+        </>
     );
 }
 

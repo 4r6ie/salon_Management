@@ -31,14 +31,14 @@ sequenceDiagram
 
 ### Where the pieces are
 
-| Step | File |
-| ---- | ---- |
-| Services list screen | `mobile/screens/BookingScreens.js` → `Services()` |
-| Staff list | `mobile/screens/BookingScreens.js` → `SelectStaff()` |
-| Availability call | `mobile/screens/BookingScreens.js` → `SelectTime()` calls `GET /appointments/availability` |
-| Confirm + book | `mobile/screens/BookingScreens.js` → `Confirm()` calls `POST /appointments` |
-| Slot generation | `backend/controllers/appointmentController.js:36` `available()` — hardcoded 09:00–18:00, 30-min steps |
-| Transactional create | `backend/controllers/appointmentController.js:105` `create()` |
+| Step                 | File                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Services list screen | `mobile/screens/BookingScreens.js` → `Services()`                                                     |
+| Staff list           | `mobile/screens/BookingScreens.js` → `SelectStaff()`                                                  |
+| Availability call    | `mobile/screens/BookingScreens.js` → `SelectTime()` calls `GET /appointments/availability`            |
+| Confirm + book       | `mobile/screens/BookingScreens.js` → `Confirm()` calls `POST /appointments`                           |
+| Slot generation      | `backend/controllers/appointmentController.js:36` `available()` — hardcoded 09:00–18:00, 30-min steps |
+| Transactional create | `backend/controllers/appointmentController.js:105` `create()`                                         |
 
 ## Example 2: Staff records a sale (web dashboard)
 

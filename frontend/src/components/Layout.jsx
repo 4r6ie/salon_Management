@@ -35,13 +35,19 @@ const navByRole = {
         ['Inventory', '⇄'],
         ['Sales', '◈'],
         ['Payments', '¤']
+    ],
+    CUSTOMER: [
+        ['Dashboard', '⌘'],
+        ['Appointments', '◷'],
+        ['Services', '✦']
     ]
 };
 
 const roleLabel = {
     ADMIN: 'Administrator',
     MANAGER: 'Manager',
-    STAFF: 'Staff'
+    STAFF: 'Staff',
+    CUSTOMER: 'Customer'
 };
 
 export default function Layout({
